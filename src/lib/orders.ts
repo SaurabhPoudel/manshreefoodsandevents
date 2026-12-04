@@ -1,10 +1,10 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { notifyStaff, type OrderSummary } from "@/lib/notify";
 import { countOrderForCustomer } from "@/lib/customers";
-import { getTenantId } from "@/lib/data";
+import { getSettings, getTenantId } from "@/lib/data";
 
 export type OrderStatus = (typeof s.orders.$inferSelect)["status"];
 export type OrderRow = typeof s.orders.$inferSelect;
@@ -24,20 +24,44 @@ export function newToken() {
   return randomBytes(18).toString("base64url");
 }
 
-export async function nextOrderNumber(tenantId: string, prefix = "MS") {
-  // The upsert locks the counter row until the transaction ends, so concurrent orders never share a number.
-  const value = await db().transaction(async (tx) => {
+/** Next value of a per-tenant counter, starting at 1001. */
+async function nextCounter(tenantId: string, name: string) {
+  // The upsert locks the counter row until the transaction ends, so concurrent callers never share a number.
+  return db().transaction(async (tx) => {
     await tx
       .insert(s.counters)
-      .values({ tenantId, name: "order", value: 1001 })
+      .values({ tenantId, name, value: 1001 })
       .onDuplicateKeyUpdate({ set: { value: sql`${s.counters.value} + 1` } });
     const [row] = await tx
       .select({ value: s.counters.value })
       .from(s.counters)
-      .where(and(eq(s.counters.tenantId, tenantId), eq(s.counters.name, "order")));
+      .where(and(eq(s.counters.tenantId, tenantId), eq(s.counters.name, name)));
     return row.value;
   });
-  return `${prefix}-${value}`;
+}
+
+export async function nextOrderNumber(tenantId: string, prefix = "MS") {
+  return `${prefix}-${await nextCounter(tenantId, "order")}`;
+}
+
+/** Gives a paid order its sequential bill number, once. Numbers are never reused or skipped by retries. */
+export async function assignBillNumber(tenantId: string, orderId: string) {
+  const [order] = await db()
+    .select({ billNumber: s.orders.billNumber })
+    .from(s.orders)
+    .where(and(eq(s.orders.tenantId, tenantId), eq(s.orders.id, orderId)));
+  if (!order || order.billNumber) return order?.billNumber ?? null;
+  const { billing } = await getSettings();
+  const prefix = billing.billPrefix.trim().replace(/[^\w-]/g, "").slice(0, 12);
+  const value = await nextCounter(tenantId, "bill");
+  const billNumber = prefix ? `${prefix}-${value}` : String(value);
+  const [result] = await db()
+    .update(s.orders)
+    .set({ billNumber })
+    .where(and(eq(s.orders.id, orderId), isNull(s.orders.billNumber)));
+  if (result.affectedRows > 0) return billNumber;
+  const [again] = await db().select({ billNumber: s.orders.billNumber }).from(s.orders).where(eq(s.orders.id, orderId));
+  return again?.billNumber ?? null;
 }
 
 export async function getOrderByToken(token: string) {
@@ -68,6 +92,7 @@ export function toSummary(order: OrderRow, items: OrderItemRow[]): OrderSummary 
     customerName: order.customerName,
     phone: order.phone,
     fulfilment: order.fulfilment,
+    tableLabel: order.tableLabel,
     address: order.address,
     zoneName: order.zoneName,
     scheduledFor: order.scheduledFor,
@@ -84,12 +109,13 @@ export async function markPaid(orderId: string, ref: string) {
   const [result] = await db()
     .update(s.orders)
     // Status stays "new" so the kitchen screen rings for it like any other fresh order.
-    .set({ paymentStatus: "paid", paymentRef: ref, updatedAt: new Date() })
+    .set({ paymentStatus: "paid", paymentRef: ref, paidAt: new Date(), updatedAt: new Date() })
     .where(and(eq(s.orders.id, orderId), sql`${s.orders.paymentStatus} <> 'paid'`));
   if (result.affectedRows > 0) {
     const [order] = await db().select().from(s.orders).where(eq(s.orders.id, orderId));
     const items = await db().select().from(s.orderItems).where(eq(s.orderItems.orderId, orderId));
     if (order) {
+      await assignBillNumber(order.tenantId, order.id);
       await countOrderForCustomer(db(), order, 1);
       await notifyStaff("paid", toSummary(order, items));
     }

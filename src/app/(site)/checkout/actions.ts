@@ -36,6 +36,7 @@ export async function retryPayment(token: string, method: "cod" | "khalti" | "es
   const { order, items } = found;
   if (order.paymentStatus === "paid") return { ok: true, redirect: `/order/${token}` };
   if (order.status === "cancelled") return { ok: false, error: "This order was cancelled." };
+  if (order.source === "pos") return { ok: false, error: "Please pay for this order at the counter." };
   const pay = await paymentAvailability();
   if (!pay[method]) return { ok: false, error: "That payment method is not available." };
   await db()

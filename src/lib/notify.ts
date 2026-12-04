@@ -1,11 +1,13 @@
 import "server-only";
 import { npr, siteUrl, formatDateTime } from "@/lib/format";
+import { fulfilmentLabel, paymentLabel } from "@/lib/order-labels";
 
 export type OrderSummary = {
   number: string;
   customerName: string;
   phone: string;
   fulfilment: string;
+  tableLabel?: string | null;
   address: string | null;
   zoneName: string | null;
   scheduledFor: Date | null;
@@ -29,10 +31,10 @@ export async function notifyStaff(event: "new" | "paid" | "cancelled", o: OrderS
   const lines = [
     heading,
     `${o.customerName} · ${o.phone}`,
-    o.fulfilment === "delivery" ? `Deliver to: ${o.address ?? ""}${o.zoneName ? ` (${o.zoneName})` : ""}` : "Pickup",
+    o.fulfilment === "delivery" ? `Deliver to: ${o.address ?? ""}${o.zoneName ? ` (${o.zoneName})` : ""}` : fulfilmentLabel(o.fulfilment, o.tableLabel),
     o.scheduledFor ? `For: ${formatDateTime(o.scheduledFor)}` : "",
     ...o.items.map((i) => `• ${i.quantity} × ${i.name}${i.variant ? ` (${i.variant})` : ""}`),
-    `Total ${npr(o.total)} · ${o.paymentMethod.toUpperCase()} · ${o.paymentStatus}`,
+    `Total ${npr(o.total)} · ${paymentLabel(o.paymentMethod)} · ${o.paymentStatus}`,
     o.notes ? `Note: ${o.notes}` : "",
     siteUrl("/admin/orders"),
   ].filter(Boolean);

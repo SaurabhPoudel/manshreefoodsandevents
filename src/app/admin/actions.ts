@@ -7,14 +7,14 @@ import { redirect } from "next/navigation";
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { db, schema as s } from "@/db";
-import { createSession, destroySession, requireAdmin, MANAGERS } from "@/lib/auth";
+import { createSession, destroySession, requireAdmin, COUNTER, MANAGERS } from "@/lib/auth";
 import { getTenantId, TAGS } from "@/lib/data";
 import { parseSettings, settingsSchema } from "@/lib/settings-schema";
 import { slugify } from "@/lib/format";
 import type { OrderStatus } from "@/lib/orders";
 import { notifyStaff, sendTelegram, telegramConfigured } from "@/lib/notify";
 import { countOrderForCustomer } from "@/lib/customers";
-import { toSummary } from "@/lib/orders";
+import { assignBillNumber, toSummary } from "@/lib/orders";
 import { after } from "next/server";
 import { clientIp, hit, reset } from "@/lib/security/rate-limit";
 import { sniffImage } from "@/lib/security/image";
@@ -54,7 +54,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   }
   reset(`login:${ip}:${email}`);
   await createSession(user);
-  redirect(user.role === "kitchen" ? "/admin/kitchen" : "/admin");
+  redirect(user.role === "kitchen" ? "/admin/kitchen" : user.role === "cashier" ? "/admin/pos" : "/admin");
 }
 
 export async function logout() {
@@ -103,11 +103,17 @@ export async function cancelOrder(orderId: string, reason: string): Promise<Form
 }
 
 export async function setOrderPaid(orderId: string) {
-  const user = await requireAdmin(MANAGERS);
-  await db()
+  const user = await requireAdmin(COUNTER);
+  const [result] = await db()
     .update(s.orders)
-    .set({ paymentStatus: "paid", updatedAt: new Date() })
-    .where(and(eq(s.orders.id, orderId), eq(s.orders.tenantId, user.tenantId)));
+    .set({ paymentStatus: "paid", paidAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(s.orders.id, orderId), eq(s.orders.tenantId, user.tenantId), ne(s.orders.paymentStatus, "paid")));
+  if (result.affectedRows > 0) {
+    await assignBillNumber(user.tenantId, orderId);
+    // Cash-on-delivery orders were counted when placed; anything else counts once it is paid.
+    const [order] = await db().select().from(s.orders).where(eq(s.orders.id, orderId));
+    if (order && order.paymentMethod !== "cod") await countOrderForCustomer(db(), order, 1);
+  }
   refresh();
 }
 
@@ -343,9 +349,16 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
 
   let logoUrl = safeUrl(str(form, "brand.logoUrl"));
   let heroImage = safeUrl(str(form, "home.heroImage"));
+  const qrCodes: { label: string; imageUrl: string }[] = [];
   try {
     logoUrl = (await saveUpload(user.tenantId, form.get("logoFile") as File | null)) ?? logoUrl;
     heroImage = (await saveUpload(user.tenantId, form.get("heroFile") as File | null)) ?? heroImage;
+    for (const i of [0, 1, 2]) {
+      if (bool(form, `pos.qr.${i}.remove`)) continue;
+      const uploaded = await saveUpload(user.tenantId, form.get(`qrFile${i}`) as File | null);
+      const imageUrl = uploaded ?? safeUrl(str(form, `pos.qr.${i}.url`));
+      if (imageUrl) qrCodes.push({ label: str(form, `pos.qr.${i}.label`).slice(0, 40) || "Scan to pay", imageUrl });
+    }
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -415,6 +428,24 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
         return list.length ? list : current.ordering.cancelReasons;
       })(),
     },
+    billing: {
+      legalName: str(form, "billing.legalName").slice(0, 120),
+      pan: str(form, "billing.pan").replace(/[^\w-]/g, "").slice(0, 20),
+      vatRegistered: bool(form, "billing.vatRegistered"),
+      vatRate: Math.min(50, Math.max(0, Number(str(form, "billing.vatRate")) || 0)),
+      billPrefix: str(form, "billing.billPrefix").replace(/[^\w-]/g, "").slice(0, 12),
+      receiptFooter: str(form, "billing.receiptFooter").slice(0, 200),
+    },
+    pos: {
+      enabled: bool(form, "pos.enabled"),
+      dineInEnabled: bool(form, "pos.dineInEnabled"),
+      tables: str(form, "pos.tables")
+        .split(/[,\n]/)
+        .map((t) => t.trim().slice(0, 32))
+        .filter(Boolean)
+        .slice(0, 60),
+      qrCodes,
+    },
     home: {
       ...current.home,
       heroEyebrow: str(form, "home.heroEyebrow"),
@@ -449,7 +480,7 @@ const memberSchema = z.object({
   name: z.string().trim().min(2),
   email: z.email().transform((e) => e.toLowerCase()),
   password: z.string().min(10, "Password must be at least 10 characters").max(200),
-  role: z.enum(["owner", "manager", "kitchen"]),
+  role: z.enum(["owner", "manager", "cashier", "kitchen"]),
 });
 
 export async function addMember(_: FormState, form: FormData): Promise<FormState> {

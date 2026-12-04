@@ -17,6 +17,8 @@ async function Board() {
     number: o.number,
     status: o.status,
     fulfilment: o.fulfilment,
+    tableLabel: o.tableLabel,
+    source: o.source,
     customerName: o.customerName,
     phone: o.phone,
     address: o.address,

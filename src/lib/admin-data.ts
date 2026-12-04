@@ -1,6 +1,6 @@
 import "server-only";
 import { REGION } from "@/lib/region";
-import { and, asc, desc, eq, gte, inArray, like as sqlLike, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, like as sqlLike, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 
 export const ACTIVE_STATUSES = ["new", "confirmed", "preparing", "ready", "out_for_delivery"] as const;
@@ -44,9 +44,12 @@ export async function dashboardStats(tenantId: string, nowMs: number) {
   return { today: t, week: w, active: active.count, top };
 }
 
-export async function listOrders(tenantId: string, opts: { statuses?: string[]; limit?: number } = {}) {
+export async function listOrders(tenantId: string, opts: { statuses?: string[]; limit?: number; openCounterBills?: boolean } = {}) {
   const where = [eq(s.orders.tenantId, tenantId)];
   if (opts.statuses?.length) where.push(inArray(s.orders.status, opts.statuses as (typeof ACTIVE_STATUSES)[number][]));
+  if (opts.openCounterBills) {
+    where.push(eq(s.orders.source, "pos"), ne(s.orders.paymentStatus, "paid"), ne(s.orders.status, "cancelled"));
+  }
   const orders = await db()
     .select()
     .from(s.orders)
@@ -96,7 +99,8 @@ export async function adminMenu(tenantId: string) {
 export async function kitchenOrders(tenantId: string) {
   const all = await listOrders(tenantId, { statuses: [...ACTIVE_STATUSES], limit: 80 });
   return all
-    .filter((o) => o.paymentMethod === "cod" || o.paymentStatus === "paid")
+    // Counter orders go to the kitchen straight away, even when the table pays at the end.
+    .filter((o) => o.source === "pos" || o.paymentMethod === "cod" || o.paymentStatus === "paid")
     .sort((a, b) => (a.scheduledFor?.getTime() ?? a.createdAt.getTime()) - (b.scheduledFor?.getTime() ?? b.createdAt.getTime()));
 }
 

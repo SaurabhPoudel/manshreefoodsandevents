@@ -106,6 +106,18 @@ Every merge into `main` redeploys automatically (hPanel > Auto-deployment). Chan
 - Customers can **Order this again** from their order page (today's prices; dishes no longer on the menu are skipped).
 - Cancelling an order always needs a reason (presets editable in Site settings). The customer sees it, the kitchen gets a Telegram alert, and the dashboard shows cancellations, lost value and top reasons for the last 30 days.
 
+## Counter (POS) and receipts
+
+- **Counter screen.** Staff open `/admin/pos` (Admin → Counter (POS)) on a tablet, phone or laptop for walk-in and phone orders. It supports takeaway, or dine-in with a table.
+- **Taking payment.** Cash shows the change to give. QR shows the business's eSewa, Khalti, Fonepay or bank QR, and staff confirm once the money arrives.
+- **Pay later.** "Send to kitchen, pay later" opens a table bill. Take payment from **Open bills** when the table is ready to pay.
+- **Kitchen screen.** Counter orders appear on it straight away, marked Dine-in · T2 or Takeaway.
+- **Bill numbers.** Every paid order, online or counter, gets a sequential bill number (for example INV-1001). Numbers are never reused.
+- **Receipts.** `/receipt/<tracking token>` is formatted for 80 mm thermal printers (Chrome's print dialog) and also works as a shareable link. The counter can send it on WhatsApp when the customer gives a phone number.
+- **Settings.** Site settings → Counter and receipts covers tables, the registered business name, PAN/VAT number, the VAT rate, the bill prefix, the receipt footer and up to three payment QR codes.
+- **VAT.** When "VAT registered" is on, bills print as "Tax invoice", with the taxable amount and VAT split out of VAT-inclusive prices. Check with your accountant whether your turnover requires IRD-approved billing software.
+- **Cashier role.** A **Cashier** team role can use the counter, orders and kitchen screen, but not menu, settings or team.
+
 ## Reusing for another client
 
 Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), set the region variables in `.env.example` (time zone, currency, phone format), then brand it entirely from `/admin`.
