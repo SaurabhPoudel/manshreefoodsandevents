@@ -82,13 +82,13 @@ export function AddToCart({ dish, size = "sm" }: Props) {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className={`flex items-center gap-2 ${dish.variants.length > 1 ? "w-full" : ""}`}>
       {dish.variants.length > 1 && (
         <select
           aria-label={`Portion for ${dish.name}`}
           value={choice}
           onChange={(e) => setChoice(Number(e.target.value))}
-          className="rounded-full border border-cream-300 bg-white px-3 py-2 text-xs font-medium text-ink-700"
+          className="h-10 min-w-0 flex-1 rounded-full border border-cream-300 bg-white px-3 text-xs font-medium text-ink-700"
         >
           {options.map((o, i) => (
             <option key={o.name} value={i}>
@@ -101,7 +101,7 @@ export function AddToCart({ dish, size = "sm" }: Props) {
         type="button"
         onClick={onAdd}
         aria-label={`Add ${dish.name} to order`}
-        className={`inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition ${
+        className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold transition ${
           done ? "bg-leaf-600 text-white" : "bg-maroon-600 text-cream-50 hover:bg-maroon-700"
         }`}
       >

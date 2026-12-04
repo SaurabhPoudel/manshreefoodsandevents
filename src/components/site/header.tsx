@@ -6,7 +6,7 @@ import { MobileNav } from "./mobile-nav";
 
 export const navLinks = [
   { href: "/menu", label: "Menu" },
-  { href: "/menu#festival-rotis", label: "Festival specials" },
+  { href: "/menu#newari-specials", label: "Newari specials" },
   { href: "/catering", label: "Catering & events" },
   { href: "/about", label: "Our story" },
   { href: "/contact", label: "Contact" },
