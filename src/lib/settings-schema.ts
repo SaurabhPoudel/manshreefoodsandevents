@@ -106,6 +106,26 @@ export const settingsSchema = z.object({
       qrCodes: z.array(z.object({ label: z.string(), imageUrl: z.string() })).default([]),
     })
     .prefault({}),
+  /** Owner-only finance: how purchases and running costs are grouped. */
+  finance: z
+    .object({
+      expenseCategories: z
+        .array(z.string())
+        .default([
+          "Ingredients & groceries",
+          "Meat & fish",
+          "Gas & fuel",
+          "Packaging",
+          "Staff wages",
+          "Rent",
+          "Electricity, water & internet",
+          "Equipment & repairs",
+          "Delivery & transport",
+          "Marketing",
+          "Other",
+        ]),
+    })
+    .prefault({}),
   home: z
     .object({
       heroEyebrow: z.string().default("Authentic Newari food · Pokhara"),

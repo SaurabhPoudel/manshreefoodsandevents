@@ -118,6 +118,18 @@ Every merge into `main` redeploys automatically (hPanel > Auto-deployment). Chan
 - **VAT.** When "VAT registered" is on, bills print as "Tax invoice", with the taxable amount and VAT split out of VAT-inclusive prices. Check with your accountant whether your turnover requires IRD-approved billing software.
 - **Cashier role.** A **Cashier** team role can use the counter, orders and kitchen screen, but not menu, settings or team.
 
+## Owner finance (profit, expenses, bills)
+
+Only the **owner** role sees **Finance (owner)** in the admin. Managers, cashiers and kitchen staff cannot open it, its files or its exports.
+
+- **Add purchase bill:** date, amount, category, supplier, payment method (cash, bank, wallet or on credit) and photos or PDFs of the bill. On a phone the picker opens the camera. Up to 6 files of 8 MB each are stored in the database, so they are included in database backups.
+- **Profit and loss** for each month:
+  - Sales count an order once it is paid. A cash-on-delivery order counts once it is delivered.
+  - The page shows where sales came from, where money went, money not yet collected, and what you owe suppliers.
+  - It also shows a VAT estimate when VAT registration is on in Site settings.
+- **For your accountant:** monthly sales and expense spreadsheets (CSV, opens in Excel).
+- **Expense categories** are edited in Site settings.
+
 ## Reusing for another client
 
 Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), set the region variables in `.env.example` (time zone, currency, phone format), then brand it entirely from `/admin`.

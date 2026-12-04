@@ -261,3 +261,48 @@ export const customers = mysqlTable(
   },
   (t) => [uniqueIndex("customers_tenant_phone").on(t.tenantId, t.phone), index("customers_tenant_last").on(t.tenantId, t.lastOrderAt)],
 );
+
+/** Purchases and running costs, entered by the owner, for profit and loss. */
+export const expenses = mysqlTable(
+  "expenses",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    /** The day the expense belongs to (stored as midnight in the business's time zone, in UTC). */
+    spentOn: ts("spent_on").notNull(),
+    /** Whole currency units, including any VAT on the bill. */
+    amount: int("amount").notNull(),
+    /** VAT included in the amount, if the supplier's bill shows it (input VAT). */
+    vatAmount: int("vat_amount").notNull().default(0),
+    category: str("category", 64).notNull(),
+    supplier: str("supplier", 120),
+    /** The supplier's own bill or invoice number. */
+    reference: str("reference", 64),
+    paymentMethod: str("payment_method", 16).$type<"cash" | "bank" | "wallet" | "credit">().notNull().default("cash"),
+    /** False while a credit purchase is still owed to the supplier. */
+    paid: boolean("paid").notNull().default(true),
+    note: text("note"),
+    createdBy: str("created_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("expenses_tenant_spent").on(t.tenantId, t.spentOn)],
+);
+
+/** Photos and PDFs of purchase bills. Private: only served to signed-in owners. */
+export const expenseFiles = mysqlTable(
+  "expense_files",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    expenseId: uuidCol("expense_id")
+      .notNull()
+      .references(() => expenses.id, { onDelete: "cascade" }),
+    name: str("name", 160).notNull(),
+    mime: str("mime", 64).notNull(),
+    size: int("size").notNull(),
+    bytes: longblob("bytes").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("expense_files_expense").on(t.expenseId)],
+);

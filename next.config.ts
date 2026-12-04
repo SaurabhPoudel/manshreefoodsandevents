@@ -52,6 +52,8 @@ const nextConfig: NextConfig = {
     // Hostinger's build sandbox blocks the loopback sockets Turbopack's default
     // child-process pool uses for loaders (Tailwind), so run them in worker threads.
     turbopackPluginRuntimeStrategy: "workerThreads",
+    // Owner finance uploads up to 6 bill photos or PDFs (8 MB each) in one form post.
+    serverActions: { bodySizeLimit: "50mb" },
   },
   turbopack: {
     rules: {
