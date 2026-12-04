@@ -78,6 +78,11 @@ export function SettingsForm({ s, payments }: { s: SiteSettings; payments: { kha
               <input name="billing.receiptFooter" defaultValue={s.billing.receiptFooter} maxLength={200} className="input" />
             </Field>
           </div>
+          <div className="mt-5">
+            <Field label="Expense categories (owner finance)" hint="One per line. Used when adding purchase bills.">
+              <textarea name="finance.expenseCategories" rows={4} defaultValue={s.finance.expenseCategories.join("\n")} className="input" />
+            </Field>
+          </div>
           <p className="label mt-5">Payment QR codes</p>
           <p className="mb-3 text-xs text-ink-500">
             Upload the QR from your eSewa, Khalti, Fonepay or bank app. The counter shows it to customers; staff confirm once the money arrives.

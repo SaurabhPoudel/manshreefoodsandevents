@@ -436,6 +436,16 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
       billPrefix: str(form, "billing.billPrefix").replace(/[^\w-]/g, "").slice(0, 12),
       receiptFooter: str(form, "billing.receiptFooter").slice(0, 200),
     },
+    finance: {
+      expenseCategories: (() => {
+        const list = String(form.get("finance.expenseCategories") ?? "")
+          .split("\n")
+          .map((c) => c.trim().slice(0, 64))
+          .filter(Boolean)
+          .slice(0, 40);
+        return list.length ? [...new Set(list)] : current.finance.expenseCategories;
+      })(),
+    },
     pos: {
       enabled: bool(form, "pos.enabled"),
       dineInEnabled: bool(form, "pos.dineInEnabled"),

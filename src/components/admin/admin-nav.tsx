@@ -2,27 +2,32 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, ChefHat, ClipboardList, Contact, ExternalLink, FolderTree, LayoutDashboard, MapPinned, MessageSquareQuote, Settings, UtensilsCrossed, Users } from "lucide-react";
+import { Calculator, ChefHat, ClipboardList, Contact, ExternalLink, FolderTree, LayoutDashboard, MapPinned, MessageSquareQuote, Settings, UtensilsCrossed, Users, Wallet } from "lucide-react";
 
-const items = [
+type Role = "owner" | "manager" | "cashier" | "kitchen";
+const MANAGERS: Role[] = ["owner", "manager"];
+
+/** Each link lists the roles whose pages would let them in, so nobody sees a link that only says "no access". */
+const items: { href: string; label: string; icon: typeof Wallet; roles?: Role[] }[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/pos", label: "Counter (POS)", icon: Calculator },
+  { href: "/admin/pos", label: "Counter (POS)", icon: Calculator, roles: ["owner", "manager", "cashier"] },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
   { href: "/admin/kitchen", label: "Kitchen screen", icon: ChefHat },
-  { href: "/admin/customers", label: "Customers", icon: Contact },
+  { href: "/admin/customers", label: "Customers", icon: Contact, roles: MANAGERS },
+  { href: "/admin/finance", label: "Finance (owner)", icon: Wallet, roles: ["owner"] },
   { href: "/admin/menu", label: "Menu", icon: UtensilsCrossed },
-  { href: "/admin/categories", label: "Categories", icon: FolderTree },
-  { href: "/admin/zones", label: "Delivery areas", icon: MapPinned },
-  { href: "/admin/content", label: "Reviews & FAQ", icon: MessageSquareQuote },
-  { href: "/admin/settings", label: "Site settings", icon: Settings },
+  { href: "/admin/categories", label: "Categories", icon: FolderTree, roles: MANAGERS },
+  { href: "/admin/zones", label: "Delivery areas", icon: MapPinned, roles: MANAGERS },
+  { href: "/admin/content", label: "Reviews & FAQ", icon: MessageSquareQuote, roles: MANAGERS },
+  { href: "/admin/settings", label: "Site settings", icon: Settings, roles: MANAGERS },
   { href: "/admin/team", label: "Team", icon: Users },
 ];
 
-export function AdminNav() {
+export function AdminNav({ role }: { role?: Role }) {
   const path = usePathname();
   return (
     <nav aria-label="Admin" className="flex gap-1 overflow-x-auto lg:flex-col">
-      {items.map((it) => {
+      {items.filter((it) => !it.roles || (role && it.roles.includes(role))).map((it) => {
         const active = it.href === "/admin" ? path === "/admin" : path.startsWith(it.href);
         return (
           <Link
