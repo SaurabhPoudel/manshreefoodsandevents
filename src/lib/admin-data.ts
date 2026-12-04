@@ -86,3 +86,14 @@ export async function adminMenu(tenantId: string) {
   const items = await db().select().from(s.menuItems).where(eq(s.menuItems.tenantId, tenantId)).orderBy(asc(s.menuItems.sort), asc(s.menuItems.name));
   return { categories, items };
 }
+
+/**
+ * Orders the kitchen should act on: active, and either cash on delivery or already paid
+ * (an online order waiting for Khalti/eSewa is not food to cook yet). Soonest first.
+ */
+export async function kitchenOrders(tenantId: string) {
+  const all = await listOrders(tenantId, { statuses: [...ACTIVE_STATUSES], limit: 80 });
+  return all
+    .filter((o) => o.paymentMethod === "cod" || o.paymentStatus === "paid")
+    .sort((a, b) => (a.scheduledFor?.getTime() ?? a.createdAt.getTime()) - (b.scheduledFor?.getTime() ?? b.createdAt.getTime()));
+}

@@ -12,6 +12,7 @@ import { getTenantId, TAGS } from "@/lib/data";
 import { parseSettings, settingsSchema } from "@/lib/settings-schema";
 import { slugify } from "@/lib/format";
 import type { OrderStatus } from "@/lib/orders";
+import { sendTelegram, telegramConfigured } from "@/lib/notify";
 import { clientIp, hit, reset } from "@/lib/security/rate-limit";
 import { sniffImage } from "@/lib/security/image";
 import { safeUrl } from "@/lib/security/url";
@@ -50,7 +51,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   }
   reset(`login:${ip}:${email}`);
   await createSession(user);
-  redirect("/admin");
+  redirect(user.role === "kitchen" ? "/admin/kitchen" : "/admin");
 }
 
 export async function logout() {
@@ -454,4 +455,20 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
   // Every other device signed in as this user is now signed out; keep this one signed in.
   await createSession({ ...row, passwordHash });
   return { ok: true, message: "Password changed. Other devices have been signed out." };
+}
+
+// ---------- Alerts ----------
+
+export async function sendTestAlert(): Promise<FormState> {
+  await requireAdmin(MANAGERS);
+  if (!telegramConfigured()) {
+    return { error: "Telegram is not set up yet. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Hostinger, then restart the app." };
+  }
+  try {
+    await sendTelegram("🔔 Test alert from your website. New orders will show up here.");
+    return { ok: true, message: "Sent. Check the kitchen Telegram group." };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    return { error: msg.startsWith("Telegram said") ? msg : "Could not reach Telegram from the server. Check the bot token and try again." };
+  }
 }

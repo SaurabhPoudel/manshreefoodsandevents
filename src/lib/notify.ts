@@ -32,17 +32,7 @@ export async function notifyStaff(event: "new" | "paid", o: OrderSummary) {
   const text = lines.join("\n");
 
   const jobs: Promise<unknown>[] = [];
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chat = process.env.TELEGRAM_CHAT_ID;
-  if (token && chat) {
-    jobs.push(
-      fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
-      }),
-    );
-  }
+  if (telegramConfigured()) jobs.push(sendTelegram(text));
   if (process.env.ORDER_WEBHOOK_URL) {
     jobs.push(
       fetch(process.env.ORDER_WEBHOOK_URL, {
@@ -54,4 +44,22 @@ export async function notifyStaff(event: "new" | "paid", o: OrderSummary) {
   }
   const results = await Promise.allSettled(jobs);
   for (const r of results) if (r.status === "rejected") console.error("[notify] failed:", r.reason);
+}
+
+export function telegramConfigured() {
+  return Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
+}
+
+/** Posts to the kitchen's Telegram group. Throws with Telegram's own explanation when it refuses. */
+export async function sendTelegram(text: string) {
+  const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text, disable_web_page_preview: true }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { description?: string } | null;
+    throw new Error(`Telegram said: ${body?.description ?? res.statusText}`);
+  }
 }
