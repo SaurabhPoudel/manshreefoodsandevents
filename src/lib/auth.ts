@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { createHmac } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { and, eq } from "drizzle-orm";
 import { db, schema as s } from "@/db";
@@ -18,8 +19,13 @@ function key() {
   return new TextEncoder().encode(secret);
 }
 
-export async function createSession(user: { id: string; tenantId: string }) {
-  const token = await new SignJWT({ tid: user.tenantId })
+/** Ties a session to the password it was created with, so changing a password signs out every other device. */
+function passwordStamp(passwordHash: string) {
+  return createHmac("sha256", key()).update(passwordHash).digest("base64url").slice(0, 16);
+}
+
+export async function createSession(user: { id: string; tenantId: string; passwordHash: string }) {
+  const token = await new SignJWT({ tid: user.tenantId, pv: passwordStamp(user.passwordHash) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
     .setIssuedAt()
@@ -42,14 +48,15 @@ export async function getAdmin(): Promise<AdminUser | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, key());
+    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
     const tenantId = await getTenantId();
     if (!payload.sub || payload.tid !== tenantId || !tenantId) return null;
     const [u] = await db()
-      .select({ id: s.adminUsers.id, tenantId: s.adminUsers.tenantId, name: s.adminUsers.name, email: s.adminUsers.email, role: s.adminUsers.role })
+      .select({ id: s.adminUsers.id, tenantId: s.adminUsers.tenantId, name: s.adminUsers.name, email: s.adminUsers.email, role: s.adminUsers.role, passwordHash: s.adminUsers.passwordHash })
       .from(s.adminUsers)
       .where(and(eq(s.adminUsers.id, payload.sub), eq(s.adminUsers.tenantId, tenantId)));
-    return u ?? null;
+    if (!u || payload.pv !== passwordStamp(u.passwordHash)) return null;
+    return { id: u.id, tenantId: u.tenantId, name: u.name, email: u.email, role: u.role };
   } catch {
     return null;
   }

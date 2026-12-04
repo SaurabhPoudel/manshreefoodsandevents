@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { notifyStaff, type OrderSummary } from "@/lib/notify";
+import { getTenantId } from "@/lib/data";
 
 export type OrderStatus = (typeof s.orders.$inferSelect)["status"];
 export type OrderRow = typeof s.orders.$inferSelect;
@@ -39,7 +40,12 @@ export async function nextOrderNumber(tenantId: string, prefix = "MS") {
 }
 
 export async function getOrderByToken(token: string) {
-  const [order] = await db().select().from(s.orders).where(eq(s.orders.trackingToken, token));
+  const tenantId = await getTenantId();
+  if (!tenantId || typeof token !== "string" || token.length > 64) return null;
+  const [order] = await db()
+    .select()
+    .from(s.orders)
+    .where(and(eq(s.orders.tenantId, tenantId), eq(s.orders.trackingToken, token)));
   if (!order) return null;
   const items = await db().select().from(s.orderItems).where(eq(s.orderItems.orderId, order.id));
   return { order, items };
