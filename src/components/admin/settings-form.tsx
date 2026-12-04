@@ -1,0 +1,186 @@
+"use client";
+
+import { useActionState } from "react";
+import { Loader2 } from "lucide-react";
+import { saveSettings } from "@/app/admin/actions";
+import type { SiteSettings } from "@/lib/settings-schema";
+import { Field, Panel, Toggle } from "./ui";
+
+export function SettingsForm({ s, payments }: { s: SiteSettings; payments: { khalti: boolean; esewa: boolean } }) {
+  const [state, action, pending] = useActionState(saveSettings, undefined);
+  return (
+    <form action={action} className="space-y-6">
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Panel title="Ordering">
+          <div className="space-y-3">
+            <Toggle name="ordering.acceptingOrders" label="Accept online orders" defaultChecked={s.ordering.acceptingOrders} />
+            <Toggle name="ordering.pickupEnabled" label="Allow pickup" defaultChecked={s.ordering.pickupEnabled} />
+            <Toggle name="ordering.codEnabled" label="Cash on delivery" defaultChecked={s.ordering.codEnabled} />
+            <Toggle name="ordering.khaltiEnabled" label={`Khalti${payments.khalti ? "" : " (add KHALTI_SECRET_KEY to switch on)"}`} defaultChecked={s.ordering.khaltiEnabled} />
+            <Toggle name="ordering.esewaEnabled" label={`eSewa${payments.esewa ? "" : " (add eSewa keys to switch on)"}`} defaultChecked={s.ordering.esewaEnabled} />
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <Field label="Same-day cut-off" hint="24-hour time, Nepal">
+              <input name="ordering.sameDayCutoff" type="time" defaultValue={s.ordering.sameDayCutoff} className="input" />
+            </Field>
+            <Field label="Lead time (minutes)">
+              <input name="ordering.leadTimeMinutes" type="number" min={0} defaultValue={s.ordering.leadTimeMinutes} className="input" />
+            </Field>
+            <Field label="First delivery slot">
+              <input name="ordering.slotStart" type="time" defaultValue={s.ordering.slotStart} className="input" />
+            </Field>
+            <Field label="Last delivery slot ends">
+              <input name="ordering.slotEnd" type="time" defaultValue={s.ordering.slotEnd} className="input" />
+            </Field>
+            <Field label="Slot length (minutes)">
+              <input name="ordering.slotMinutes" type="number" min={15} step={15} defaultValue={s.ordering.slotMinutes} className="input" />
+            </Field>
+            <Field label="Pre-order up to (days ahead)">
+              <input name="ordering.maxDaysAhead" type="number" min={0} max={60} defaultValue={s.ordering.maxDaysAhead} className="input" />
+            </Field>
+            <Field label="Minimum order (Rs)">
+              <input name="ordering.minOrder" type="number" min={0} defaultValue={s.ordering.minOrder} className="input" />
+            </Field>
+            <Field label="Notice on home page" hint="e.g. Tihar orders close on Friday">
+              <input name="ordering.notice" defaultValue={s.ordering.notice} className="input" />
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel title="Contact & hours">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Phone numbers" hint="Comma separated">
+              <input name="contact.phones" defaultValue={s.contact.phones.join(", ")} className="input" />
+            </Field>
+            <Field label="WhatsApp number" hint="With country code, e.g. 9779856049945">
+              <input name="contact.whatsapp" defaultValue={s.contact.whatsapp} className="input" />
+            </Field>
+            <Field label="Email">
+              <input name="contact.email" type="email" defaultValue={s.contact.email} className="input" />
+            </Field>
+            <Field label="City">
+              <input name="contact.city" defaultValue={s.contact.city} className="input" />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Address">
+                <input name="contact.address" defaultValue={s.contact.address} className="input" />
+              </Field>
+            </div>
+            <div className="sm:col-span-2">
+              <Field label="Google Maps link">
+                <input name="contact.mapUrl" defaultValue={s.contact.mapUrl} className="input" />
+              </Field>
+            </div>
+            <Field label="Latitude">
+              <input name="contact.latitude" defaultValue={s.contact.latitude} className="input" />
+            </Field>
+            <Field label="Longitude">
+              <input name="contact.longitude" defaultValue={s.contact.longitude} className="input" />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Opening hours" hint="One line each, like: Every day: 08:00 - 20:00">
+                <textarea name="hours" rows={3} defaultValue={s.hours.map((h) => `${h.days}: ${h.open} - ${h.close}`).join("\n")} className="input" />
+              </Field>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel title="Brand">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Business name">
+              <input name="brand.name" defaultValue={s.brand.name} className="input" />
+            </Field>
+            <Field label="Short name">
+              <input name="brand.shortName" defaultValue={s.brand.shortName} className="input" />
+            </Field>
+            <Field label="Tagline">
+              <input name="brand.tagline" defaultValue={s.brand.tagline} className="input" />
+            </Field>
+            <Field label="Nepali tagline">
+              <input name="brand.taglineNe" defaultValue={s.brand.taglineNe} className="input font-nepali" />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="About the business" hint="Short description used in the footer and by search engines">
+                <textarea name="brand.description" rows={3} defaultValue={s.brand.description} className="input" />
+              </Field>
+            </div>
+            <Field label="Logo" hint="Square image works best">
+              <input type="hidden" name="brand.logoUrl" defaultValue={s.brand.logoUrl} />
+              <input name="logoFile" type="file" accept="image/*" className="block w-full text-sm" />
+              {s.brand.logoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={s.brand.logoUrl} alt="Current logo" className="mt-2 h-16 w-16 rounded-full object-cover" />
+              )}
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel title="Social links">
+          <div className="space-y-4">
+            <Field label="TikTok">
+              <input name="social.tiktok" defaultValue={s.social.tiktok} className="input" />
+            </Field>
+            <Field label="Instagram">
+              <input name="social.instagram" defaultValue={s.social.instagram} className="input" />
+            </Field>
+            <Field label="Facebook">
+              <input name="social.facebook" defaultValue={s.social.facebook} className="input" />
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel title="Home page" className="xl:col-span-2">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Small heading">
+              <input name="home.heroEyebrow" defaultValue={s.home.heroEyebrow} className="input" />
+            </Field>
+            <Field label="Hero photo" hint="Wide food photo, at least 1600px">
+              <input type="hidden" name="home.heroImage" defaultValue={s.home.heroImage} />
+              <input name="heroFile" type="file" accept="image/*" className="block w-full text-sm" />
+            </Field>
+            <div className="md:col-span-2">
+              <Field label="Main headline">
+                <input name="home.heroTitle" defaultValue={s.home.heroTitle} className="input" />
+              </Field>
+            </div>
+            <div className="md:col-span-2">
+              <Field label="Intro text">
+                <textarea name="home.heroSubtitle" rows={2} defaultValue={s.home.heroSubtitle} className="input" />
+              </Field>
+            </div>
+            <Field label="Highlights" hint="One per line: value | label">
+              <textarea name="home.stats" rows={3} defaultValue={s.home.stats.map((x) => `${x.value} | ${x.label}`).join("\n")} className="input" />
+            </Field>
+            <Field label="Our story">
+              <textarea name="home.story" rows={5} defaultValue={s.home.story} className="input" />
+            </Field>
+          </div>
+        </Panel>
+
+        <Panel title="Search engines & AI assistants" className="xl:col-span-2">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Page title" hint="About 60 characters">
+              <input name="seo.title" defaultValue={s.seo.title} className="input" />
+            </Field>
+            <Field label="Keywords" hint="Comma separated">
+              <input name="seo.keywords" defaultValue={s.seo.keywords.join(", ")} className="input" />
+            </Field>
+            <div className="md:col-span-2">
+              <Field label="Description" hint="About 155 characters, shown in Google results">
+                <textarea name="seo.description" rows={2} defaultValue={s.seo.description} className="input" />
+              </Field>
+            </div>
+          </div>
+        </Panel>
+      </div>
+
+      <div className="sticky bottom-4 flex items-center justify-end gap-4 rounded-2xl bg-white/90 p-4 shadow-lift ring-1 ring-maroon-900/5 backdrop-blur">
+        {state?.error && <p className="text-sm text-maroon-700">{state.error}</p>}
+        {state?.ok && <p className="text-sm text-leaf-600">{state.message}</p>}
+        <button disabled={pending} className="btn-primary">
+          {pending && <Loader2 className="h-4 w-4 animate-spin" />} Save settings
+        </button>
+      </div>
+    </form>
+  );
+}

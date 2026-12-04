@@ -1,0 +1,143 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { CheckCircle2, ChefHat, Circle, Clock, MapPin, PackageCheck, Phone, Truck } from "lucide-react";
+import { hasDatabase } from "@/db";
+import { getOrderByToken, STATUS_LABELS, type OrderStatus } from "@/lib/orders";
+import { getSettings } from "@/lib/data";
+import { paymentAvailability } from "@/lib/checkout";
+import { formatDateTime, npr, waLink } from "@/lib/format";
+import { AutoRefresh, PaymentRetry } from "./order-client";
+
+export const metadata: Metadata = { title: "Your order", robots: { index: false } };
+
+const flow: { key: OrderStatus; icon: typeof Circle }[] = [
+  { key: "new", icon: Clock },
+  { key: "confirmed", icon: CheckCircle2 },
+  { key: "preparing", icon: ChefHat },
+  { key: "out_for_delivery", icon: Truck },
+  { key: "delivered", icon: PackageCheck },
+];
+
+async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) {
+  await connection();
+  const [{ token }, sp] = await Promise.all([params, searchParams]);
+  if (!hasDatabase()) notFound();
+  const found = await getOrderByToken(token);
+  if (!found) notFound();
+  const { order, items } = found;
+  const [{ contact }, payments] = await Promise.all([getSettings(), paymentAvailability()]);
+
+  const steps = order.fulfilment === "pickup" ? flow.map((f) => (f.key === "out_for_delivery" ? { ...f, key: "ready" as OrderStatus } : f)) : flow;
+  const currentIdx = steps.findIndex((f) => f.key === order.status);
+  const unpaidOnline = order.paymentMethod !== "cod" && order.paymentStatus !== "paid";
+  const done = order.status === "delivered" || order.status === "cancelled";
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      {!done && <AutoRefresh seconds={20} />}
+      <div className="text-center">
+        {sp.placed && !unpaidOnline && <p className="eyebrow">Thank you, {order.customerName.split(" ")[0]}!</p>}
+        <h1 className="h-display mt-2 text-4xl sm:text-5xl">Order {order.number}</h1>
+        <p className="mt-3 text-ink-500">
+          {order.fulfilment === "delivery" ? "Delivery" : "Pickup"} {order.scheduledFor && <>for {formatDateTime(order.scheduledFor)}</>}
+        </p>
+      </div>
+
+      {unpaidOnline && order.status !== "cancelled" && (
+        <PaymentRetry
+          token={order.trackingToken}
+          method={order.paymentMethod}
+          status={order.paymentStatus}
+          hadError={sp.payment === "error" || sp.payment === "failed"}
+          payments={payments}
+          total={order.total}
+        />
+      )}
+
+      {order.status === "cancelled" ? (
+        <p className="card mt-10 p-6 text-center text-maroon-700">This order was cancelled. Please contact us if you have questions.</p>
+      ) : (
+        <ol className="card mt-10 grid grid-cols-5 gap-2 p-6" aria-label="Order progress">
+          {steps.map((st, i) => {
+            const reached = i <= currentIdx;
+            return (
+              <li key={st.key} className="flex flex-col items-center text-center" aria-current={i === currentIdx ? "step" : undefined}>
+                <span
+                  className={`grid h-11 w-11 place-items-center rounded-full transition ${
+                    reached ? "bg-maroon-600 text-cream-50" : "bg-cream-200 text-ink-500"
+                  } ${i === currentIdx ? "ring-4 ring-brass-200" : ""}`}
+                >
+                  <st.icon className="h-5 w-5" />
+                </span>
+                <span className={`mt-2 text-xs sm:text-sm ${reached ? "font-semibold text-maroon-800" : "text-ink-500"}`}>{STATUS_LABELS[st.key]}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      <div className="card mt-6 p-6 sm:p-8">
+        <ul className="divide-y divide-cream-200">
+          {items.map((i) => (
+            <li key={i.id} className="flex justify-between gap-4 py-3">
+              <span>
+                <span className="font-semibold">{i.quantity} ×</span> {i.name}
+                {i.variant && <span className="text-ink-500"> · {i.variant}</span>}
+              </span>
+              <span>{npr(i.lineTotal)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-4 space-y-1 border-t border-cream-200 pt-4 text-sm">
+          <div className="flex justify-between">
+            <dt className="text-ink-500">Subtotal</dt>
+            <dd>{npr(order.subtotal)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-ink-500">Delivery</dt>
+            <dd>{npr(order.deliveryFee)}</dd>
+          </div>
+          <div className="flex justify-between pt-2 text-lg font-semibold">
+            <dt>Total</dt>
+            <dd className="text-maroon-800">{npr(order.total)}</dd>
+          </div>
+          <div className="flex justify-between pt-1">
+            <dt className="text-ink-500">Payment</dt>
+            <dd className={order.paymentStatus === "paid" ? "font-semibold text-leaf-600" : "text-ink-700"}>
+              {order.paymentMethod === "cod" ? "Cash on delivery" : order.paymentMethod === "khalti" ? "Khalti" : "eSewa"} ·{" "}
+              {order.paymentStatus === "paid" ? "Paid" : order.paymentMethod === "cod" ? "Pay on delivery" : order.paymentStatus}
+            </dd>
+          </div>
+        </dl>
+        {order.address && (
+          <p className="mt-4 flex gap-2 text-sm text-ink-500">
+            <MapPin className="h-4 w-4 shrink-0 text-brass-500" /> {order.address}
+            {order.zoneName && ` (${order.zoneName})`}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <a href={`tel:+977${contact.phones[0]}`} className="btn-ghost">
+          <Phone className="h-4 w-4" /> Call {contact.phones[0]}
+        </a>
+        <a href={waLink(contact.whatsapp, `Hi! About my order ${order.number}`)} className="btn-ghost">
+          WhatsApp us about this order
+        </a>
+      </div>
+      <p className="mt-6 text-center text-xs text-ink-500">Bookmark this page to track your order. It updates automatically.</p>
+    </div>
+  );
+}
+
+export default function OrderPage(props: PageProps<"/order/[token]">) {
+  return (
+    <div className="container-x py-14">
+      <Suspense fallback={<div className="mx-auto h-96 max-w-3xl animate-pulse rounded-3xl bg-cream-200/60" />}>
+        <OrderView {...props} />
+      </Suspense>
+    </div>
+  );
+}

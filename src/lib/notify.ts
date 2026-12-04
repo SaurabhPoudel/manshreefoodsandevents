@@ -1,0 +1,57 @@
+import "server-only";
+import { npr, siteUrl, formatDateTime } from "@/lib/format";
+
+export type OrderSummary = {
+  number: string;
+  customerName: string;
+  phone: string;
+  fulfilment: string;
+  address: string | null;
+  zoneName: string | null;
+  scheduledFor: Date | null;
+  total: number;
+  paymentMethod: string;
+  paymentStatus: string;
+  items: { name: string; variant: string | null; quantity: number }[];
+  notes: string | null;
+};
+
+/** Sends staff alerts for new and paid orders. Every channel is optional and failures never block the order. */
+export async function notifyStaff(event: "new" | "paid", o: OrderSummary) {
+  const heading = event === "new" ? `🛎 New order ${o.number}` : `✅ Payment received for ${o.number}`;
+  const lines = [
+    heading,
+    `${o.customerName} · ${o.phone}`,
+    o.fulfilment === "delivery" ? `Deliver to: ${o.address ?? ""}${o.zoneName ? ` (${o.zoneName})` : ""}` : "Pickup",
+    o.scheduledFor ? `For: ${formatDateTime(o.scheduledFor)}` : "",
+    ...o.items.map((i) => `• ${i.quantity} × ${i.name}${i.variant ? ` (${i.variant})` : ""}`),
+    `Total ${npr(o.total)} · ${o.paymentMethod.toUpperCase()} · ${o.paymentStatus}`,
+    o.notes ? `Note: ${o.notes}` : "",
+    siteUrl("/admin/orders"),
+  ].filter(Boolean);
+  const text = lines.join("\n");
+
+  const jobs: Promise<unknown>[] = [];
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chat = process.env.TELEGRAM_CHAT_ID;
+  if (token && chat) {
+    jobs.push(
+      fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
+      }),
+    );
+  }
+  if (process.env.ORDER_WEBHOOK_URL) {
+    jobs.push(
+      fetch(process.env.ORDER_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event, order: o, text }),
+      }),
+    );
+  }
+  const results = await Promise.allSettled(jobs);
+  for (const r of results) if (r.status === "rejected") console.error("[notify] failed:", r.reason);
+}

@@ -1,6 +1,97 @@
 # Manshree Foods & Events
 
-Website, ordering web app and (later) mobile app for Manshree Foods & Events, Pokhara.
+Website, online ordering and admin for **Manshree Foods & Events**, a Newari cloud kitchen and caterer in Pokhara. Built as a reusable, multi-tenant food-business platform: everything a client changes (menu, prices, delivery areas, hours, home page text, logo, reviews, FAQ, payments) lives in the database and is edited from `/admin`.
 
 - `main` is production and deploys to https://manshreefoodsandevents.com
-- All work happens on `feature/*` branches and lands through pull requests.
+- All work happens on `feature/*` branches and lands through pull requests. CI (lint, types, tests, build) runs on every PR.
+
+## What's inside
+
+| Area | Highlights |
+| --- | --- |
+| Public site | Home, menu with filters, dish pages, catering, about, FAQ, contact, WhatsApp button |
+| Ordering | Cart, delivery or pickup, delivery areas and fees, Nepal-time delivery slots, pre-orders up to N days ahead, order tracking page that refreshes itself |
+| Payments | Khalti ePayment v2, eSewa ePay v2 (signed and verified server-side), cash on delivery |
+| Admin `/admin` | Live orders board with sound alert, order status flow, today's prep sheet, menu and photo upload, sold-out toggles, categories, delivery areas, reviews, FAQ, site settings, team with roles (owner, manager, kitchen) |
+| Alerts | New and paid orders to a Telegram group and/or any webhook (Zapier, n8n, Make) |
+| SEO and AI search | Restaurant, Menu, FAQ and Breadcrumb structured data, sitemap, robots (AI crawlers welcome), `/llms.txt`, share image, web app manifest |
+
+Stack: Next.js 16 (App Router, Cache Components), React 19, Tailwind CSS 4, Postgres with Drizzle ORM, zod, jose. Node 20.9 or newer (22 recommended).
+
+## Run locally
+
+```bash
+cp .env.example .env.local   # then fill in DATABASE_URL and AUTH_SECRET
+npm install
+npm run db:setup             # create tables and sample data, plus the first admin
+npm run dev                  # http://localhost:3000, admin at /admin
+```
+
+Without `DATABASE_URL` the public site still renders from built-in sample data, but ordering and admin are off.
+
+## Deploy on Hostinger (from GitHub)
+
+Hostinger runs Next.js on its **Node.js Web App** hosting, available on Business, Cloud Startup / Professional / Enterprise plans (and VPS with manual setup). The old static-only plans cannot run this app.
+
+### 1. Create the database (one time, free)
+
+Hostinger's shared plans include MySQL only, so use a hosted Postgres:
+
+- **Supabase** (recommended): create a project in the **Singapore** region (closest to Nepal), then Project settings > Database > Connection string > **Transaction pooler**. Copy the URI and put the database password in it.
+- Neon works the same way.
+
+### 2. Create the web app
+
+1. hPanel > **Websites** > **Create site** > **Web App**.
+2. Connect `manshreefoodsandevents.com`.
+3. **Import your Git repository** > **Connect with GitHub** > choose `SaurabhPoudel/manshreefoodsandevents`.
+4. Build and output settings:
+   - Framework preset: **Next.js**
+   - Node version: **22.x**
+   - Branch: **main**
+   - Package manager: **npm**
+   - Build command: `npm run build` (default)
+5. **Environment Variables**: add the ones below, then **Deploy**.
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Supabase transaction-pooler URI |
+| `AUTH_SECRET` | a long random string (`openssl rand -base64 32`) |
+| `NEXT_PUBLIC_SITE_URL` | `https://manshreefoodsandevents.com` |
+| `TENANT_SLUG` | `manshree` |
+| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | the owner's admin login, created on the first deploy |
+| `KHALTI_ENV` / `KHALTI_SECRET_KEY` | `live` and the live secret key from the Khalti merchant dashboard |
+| `ESEWA_ENV` / `ESEWA_PRODUCT_CODE` / `ESEWA_SECRET_KEY` | `live` and the merchant code and secret from eSewa |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | optional order alerts |
+| `ORDER_WEBHOOK_URL` | optional |
+
+`npm run build` applies database migrations and fills a fresh database with the starter menu before building, so there is nothing to run by hand (Hostinger does not allow npm over SSH). Re-running it never overwrites what the owner edits in admin.
+
+Leave Khalti or eSewa keys empty to hide that payment option; cash on delivery always works.
+
+### 3. After the first deploy
+
+1. Open `/admin`, sign in with the seed admin, and **change the password** (Team page).
+2. Site settings: check phone numbers, hours, address, map pin and the ordering cut-off.
+3. Menu: set the real prices and upload photos (starter prices are estimates).
+4. Delivery areas: set the real areas, fees and minimum orders.
+5. Submit `https://manshreefoodsandevents.com/sitemap.xml` in Google Search Console and create/claim the Google Business Profile.
+
+### Updating
+
+Every merge into `main` redeploys automatically (hPanel > Auto-deployment). Changes to `NEXT_PUBLIC_*` variables need a redeploy; other variables need an app restart.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | local dev server |
+| `npm run build` | migrate + seed (when `DATABASE_URL` is set), then production build |
+| `npm run start` | serve the production build |
+| `npm run lint` / `typecheck` / `test` | checks run in CI |
+| `npm run db:generate` | create a migration after editing `src/db/schema.ts` |
+| `npm run db:setup` | migrate and seed by hand |
+
+## Reusing for another client
+
+Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), then brand it entirely from `/admin`.
