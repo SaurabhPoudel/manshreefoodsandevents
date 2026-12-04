@@ -8,8 +8,16 @@ import { getOrderByToken, toSummary } from "@/lib/orders";
 import { notifyStaff } from "@/lib/notify";
 import { countOrderForCustomer } from "@/lib/customers";
 import { paymentAvailability } from "@/lib/checkout";
+import { clientIp, hit } from "@/lib/security/rate-limit";
+
+const BUSY = "Too many attempts from your connection. Please wait a few minutes, or call us to order.";
 
 export async function submitOrder(input: CheckoutInput): Promise<CheckoutResult> {
+  // Stops bots flooding the kitchen with fake orders: 12 checkout attempts per connection per 10 minutes, 30 per hour.
+  const ip = await clientIp();
+  if (!hit(`order:${ip}`, 12, 10 * 60_000).ok || !hit(`order-h:${ip}`, 30, 60 * 60_000).ok) return { ok: false, error: BUSY };
+  const phone = typeof input?.phone === "string" ? input.phone.replace(/\D/g, "").slice(-10) : "";
+  if (phone && !hit(`order-phone:${phone}`, 10, 60 * 60_000).ok) return { ok: false, error: BUSY };
   try {
     return await placeOrder(input, Date.now());
   } catch (err) {
@@ -20,6 +28,9 @@ export async function submitOrder(input: CheckoutInput): Promise<CheckoutResult>
 
 /** Retry payment, or switch an unpaid order to another method (including cash on delivery). */
 export async function retryPayment(token: string, method: "cod" | "khalti" | "esewa"): Promise<CheckoutResult> {
+  if (typeof token !== "string" || !/^[\w-]{16,64}$/.test(token)) return { ok: false, error: "Order not found." };
+  if (method !== "cod" && method !== "khalti" && method !== "esewa") return { ok: false, error: "That payment method is not available." };
+  if (!hit(`retry:${await clientIp()}`, 15, 10 * 60_000).ok) return { ok: false, error: BUSY };
   const found = await getOrderByToken(token);
   if (!found) return { ok: false, error: "Order not found." };
   const { order, items } = found;

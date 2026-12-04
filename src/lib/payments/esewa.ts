@@ -1,4 +1,5 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { testPaymentsBlocked } from "./mode";
 
 /** eSewa ePay v2. Docs: https://developer.esewa.com.np/pages/Epay-V2 */
 const live = () => process.env.ESEWA_ENV === "live";
@@ -19,8 +20,14 @@ export function productCode() {
   return process.env.ESEWA_PRODUCT_CODE ?? "EPAYTEST";
 }
 
+/** True when using eSewa's public test merchant, whose secret key is published in their docs. */
+export function esewaIsTest() {
+  return !live() || productCode() === "EPAYTEST";
+}
+
 export function esewaConfigured() {
-  return Boolean(secret() && productCode());
+  if (!secret() || !productCode()) return false;
+  return !(esewaIsTest() && testPaymentsBlocked("eSewa"));
 }
 
 export function esewaSign(fields: Record<string, string>, signedFieldNames: string, key = secret()) {
@@ -61,11 +68,17 @@ export type EsewaResponse = {
 
 /** Decode and verify the base64 `data` eSewa appends to the success URL. */
 export function esewaDecode(data: string, key = secret()): EsewaResponse | null {
+  if (!key || typeof data !== "string" || data.length > 4096) return null;
   try {
     const json = JSON.parse(Buffer.from(data, "base64").toString("utf8")) as EsewaResponse;
     const fields = Object.fromEntries(Object.entries(json).map(([k, v]) => [k, String(v)]));
-    const expected = esewaSign(fields, json.signed_field_names, key);
-    return expected === json.signature ? json : null;
+    // The signed fields must cover everything we act on, or a tampered amount or status could slip through.
+    const signed = String(json.signed_field_names ?? "").split(",");
+    for (const f of ["transaction_code", "status", "total_amount", "transaction_uuid", "product_code"]) if (!signed.includes(f)) return null;
+    if (json.product_code !== productCode()) return null;
+    const expected = Buffer.from(esewaSign(fields, json.signed_field_names, key));
+    const given = Buffer.from(String(json.signature ?? ""));
+    return expected.length === given.length && timingSafeEqual(expected, given) ? json : null;
   } catch {
     return null;
   }
