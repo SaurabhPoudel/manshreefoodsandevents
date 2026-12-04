@@ -6,12 +6,7 @@ import { z } from "zod";
 import { db, schema as s } from "@/db";
 import { getMenu, getSettings, getTenantId, getZones } from "@/lib/data";
 import { isValidSlot } from "@/lib/slots";
-import {
-  newToken,
-  nextOrderNumber,
-  toSummary,
-  type OrderRow,
-} from "@/lib/orders";
+import { newToken, nextOrderNumber, toSummary, type OrderRow } from "@/lib/orders";
 import { notifyStaff } from "@/lib/notify";
 import { khaltiConfigured, khaltiInitiate } from "@/lib/payments/khalti";
 import { esewaConfigured } from "@/lib/payments/esewa";
@@ -28,14 +23,8 @@ export const checkoutSchema = z
     phone: z
       .string()
       .trim()
-      .transform((v) =>
-        v
-          .replace(/[\s-]/g, "")
-          .replace(new RegExp(`^\\+?${REGION.phoneCountryCode}`), ""),
-      )
-      .pipe(
-        z.string().regex(new RegExp(REGION.phonePattern), REGION.phoneHint),
-      ),
+      .transform((v) => v.replace(/[\s-]/g, "").replace(new RegExp(`^\\+?${REGION.phoneCountryCode}`), ""))
+      .pipe(z.string().regex(new RegExp(REGION.phonePattern), REGION.phoneHint)),
     email: z.union([z.literal(""), z.email("Enter a valid email")]).optional(),
     fulfilment: z.enum(["delivery", "pickup"]),
     zoneId: z.string().optional(),
@@ -74,9 +63,7 @@ export const checkoutSchema = z
   });
 
 export type CheckoutInput = z.input<typeof checkoutSchema>;
-export type CheckoutResult =
-  | { ok: true; redirect: string; external?: boolean }
-  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+export type CheckoutResult = { ok: true; redirect: string; external?: boolean } | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 export async function paymentAvailability() {
   const { ordering } = await getSettings();
@@ -87,15 +74,11 @@ export async function paymentAvailability() {
   };
 }
 
-export async function placeOrder(
-  raw: CheckoutInput,
-  nowMs: number,
-): Promise<CheckoutResult> {
+export async function placeOrder(raw: CheckoutInput, nowMs: number): Promise<CheckoutResult> {
   const parsed = checkoutSchema.safeParse(raw);
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues)
-      fieldErrors[String(issue.path[0] ?? "form")] ??= issue.message;
+    for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0] ?? "form")] ??= issue.message;
     return {
       ok: false,
       error: "Please check the highlighted fields.",
@@ -107,16 +90,10 @@ export async function placeOrder(
   if (!tenantId)
     return {
       ok: false,
-      error:
-        "Online ordering is not switched on yet. Please call or WhatsApp us to order.",
+      error: "Online ordering is not switched on yet. Please call or WhatsApp us to order.",
     };
 
-  const [settings, menu, zones, pay] = await Promise.all([
-    getSettings(),
-    getMenu(),
-    getZones(),
-    paymentAvailability(),
-  ]);
+  const [settings, menu, zones, pay] = await Promise.all([getSettings(), getMenu(), getZones(), paymentAvailability()]);
   const { ordering } = settings;
   if (!ordering.acceptingOrders)
     return {
@@ -128,8 +105,7 @@ export async function placeOrder(
       ok: false,
       error: "That payment method is not available. Please choose another.",
     };
-  if (input.fulfilment === "pickup" && !ordering.pickupEnabled)
-    return { ok: false, error: "Pickup is not available right now." };
+  if (input.fulfilment === "pickup" && !ordering.pickupEnabled) return { ok: false, error: "Pickup is not available right now." };
   if (!isValidSlot(ordering, input.slot, nowMs)) {
     return {
       ok: false,
@@ -237,8 +213,7 @@ export async function placeOrder(
         phone: input.phone,
         name: input.name,
         email: input.email || null,
-        address:
-          input.fulfilment === "delivery" ? (input.address ?? null) : null,
+        address: input.fulfilment === "delivery" ? (input.address ?? null) : null,
         marketingOptIn: input.marketingOptIn,
       });
       await tx.insert(s.orders).values({
@@ -263,13 +238,8 @@ export async function placeOrder(
         paymentMethod: input.paymentMethod,
         customerId,
       });
-      const [o] = await tx
-        .select()
-        .from(s.orders)
-        .where(eq(s.orders.id, orderId));
-      await tx
-        .insert(s.orderItems)
-        .values(lines.map((l) => ({ ...l, orderId: o.id })));
+      const [o] = await tx.select().from(s.orders).where(eq(s.orders.id, orderId));
+      await tx.insert(s.orderItems).values(lines.map((l) => ({ ...l, orderId: o.id })));
       // Cash orders count straight away; online orders count once payment succeeds (see markPaid).
       if (input.paymentMethod === "cod") await countOrderForCustomer(tx, o, 1);
       return o;
@@ -301,8 +271,7 @@ export async function placeOrder(
 /** Sends the customer to the right next step for an order's payment method. */
 export async function startPayment(order: OrderRow): Promise<CheckoutResult> {
   const orderPage = `/order/${order.trackingToken}`;
-  if (order.paymentMethod === "cod" || order.paymentStatus === "paid")
-    return { ok: true, redirect: `${orderPage}?placed=1` };
+  if (order.paymentMethod === "cod" || order.paymentStatus === "paid") return { ok: true, redirect: `${orderPage}?placed=1` };
 
   if (order.paymentMethod === "khalti") {
     try {

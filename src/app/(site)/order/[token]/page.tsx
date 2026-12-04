@@ -9,6 +9,7 @@ import { getMenu, getSettings } from "@/lib/data";
 import { paymentAvailability } from "@/lib/checkout";
 import { formatDateTime, npr, telHref, waLink } from "@/lib/format";
 import { fulfilmentLabel, paymentLabel } from "@/lib/order-labels";
+import { pointsEarned } from "@/lib/loyalty-math";
 import { AutoRefresh, PaymentRetry, ReorderButton, type ReorderLine } from "./order-client";
 
 export const metadata: Metadata = { title: "Your order", robots: { index: false } };
@@ -28,7 +29,9 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
   const found = await getOrderByToken(token);
   if (!found) notFound();
   const { order, items } = found;
-  const [{ contact }, payments, menu] = await Promise.all([getSettings(), paymentAvailability(), getMenu()]);
+  const [{ contact, loyalty }, payments, menu] = await Promise.all([getSettings(), paymentAvailability(), getMenu()]);
+  const earned = order.status !== "cancelled" && order.customerId ? pointsEarned(loyalty, order) : 0;
+  const counted = order.paymentStatus === "paid" || order.paymentMethod === "cod";
   // "Order again" uses today's menu and prices; dishes that are gone or sold out are skipped.
   const reorder: ReorderLine[] = [];
   for (const i of items) {
@@ -139,6 +142,12 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
             </dd>
           </div>
         </dl>
+        {earned > 0 && (
+          <p className="mt-4 rounded-xl bg-brass-100/60 px-4 py-3 text-sm text-ink-700">
+            {counted ? `You earned ${earned} loyalty points with this order.` : `You'll earn ${earned} loyalty points once this order is paid.`} Spend them at our
+            counter by giving your mobile number.
+          </p>
+        )}
         {order.paymentStatus === "paid" && (
           <a href={`/receipt/${order.trackingToken}`} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-maroon-600 hover:underline">
             <Receipt className="h-4 w-4" /> View or print receipt{order.billNumber ? ` (${order.billNumber})` : ""}

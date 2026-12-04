@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import type { OrderRow } from "@/lib/orders";
+import { syncEarnedPoints } from "@/lib/loyalty";
 
 type Db = ReturnType<typeof db>;
 type Tx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -48,8 +49,13 @@ export async function upsertCustomer(
 }
 
 /** Adds (+1) or removes (-1) an order from the customer's totals. */
-export async function countOrderForCustomer(tx: Tx, order: Pick<OrderRow, "customerId" | "total" | "createdAt">, delta: 1 | -1) {
+export async function countOrderForCustomer(
+  tx: Tx,
+  order: Pick<OrderRow, "id" | "tenantId" | "number" | "customerId" | "total" | "deliveryFee" | "createdAt">,
+  delta: 1 | -1,
+) {
   if (!order.customerId) return;
+  await syncEarnedPoints(tx, order, delta);
   await tx
     .update(s.customers)
     .set({

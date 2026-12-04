@@ -30,6 +30,7 @@ async function Screen() {
       brandName={settings.brand.shortName}
       staffName={user.name}
       canManage={user.role === "owner" || user.role === "manager"}
+      loyalty={settings.loyalty}
     />
   );
 }

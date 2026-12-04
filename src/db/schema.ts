@@ -138,6 +138,8 @@ export const orders = mysqlTable(
     discount: int("discount").notNull().default(0),
     /** Promo code used on this order (its discount is part of `discount`). */
     couponCode: str("coupon_code", 32),
+    /** Loyalty points spent on this order (their value is part of `discount`). */
+    pointsRedeemed: int("points_redeemed").notNull().default(0),
     total: int("total").notNull(),
     /** cod = cash on delivery (online); cash and qr are taken at the counter. */
     paymentMethod: str("payment_method", 16).$type<"cod" | "khalti" | "esewa" | "cash" | "qr">().notNull(),
@@ -258,6 +260,8 @@ export const customers = mysqlTable(
     lastAddress: text("last_address"),
     /** Private staff notes, e.g. "prefers less spicy". */
     notes: text("notes"),
+    /** Loyalty points balance; every change is in loyalty_ledger. */
+    points: int("points").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -340,4 +344,24 @@ export const coupons = mysqlTable(
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex("coupons_tenant_code").on(t.tenantId, t.code)],
+);
+
+/** Every change to a customer's points: earned on an order, spent, given back, or adjusted by staff. */
+export const loyaltyLedger = mysqlTable(
+  "loyalty_ledger",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    customerId: uuidCol("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    orderId: uuidCol("order_id"),
+    kind: str("kind", 16).$type<"earn" | "redeem" | "adjust">().notNull(),
+    /** Positive adds points, negative takes them away. */
+    points: int("points").notNull(),
+    note: str("note"),
+    createdBy: str("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("loyalty_customer").on(t.customerId, t.createdAt), index("loyalty_order").on(t.orderId)],
 );
