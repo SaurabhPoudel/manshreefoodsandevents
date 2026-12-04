@@ -115,6 +115,12 @@ async function Finance({ searchParams }: PageProps<"/admin/finance">) {
               <dt>Discounts given</dt>
               <dd>{npr(pl.sales.discount)}</dd>
             </div>
+            {pl.refunds.total > 0 && (
+              <div className="flex justify-between text-maroon-700">
+                <dt>Refunds given ({pl.refunds.count}), taken off sales</dt>
+                <dd>-{npr(pl.refunds.total)}</dd>
+              </div>
+            )}
           </dl>
         </Panel>
 

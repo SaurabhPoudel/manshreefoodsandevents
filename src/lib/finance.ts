@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, like, lt, or, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { REGION } from "@/lib/region";
 import { eventIncome } from "@/lib/events";
+import { refundTotal } from "@/lib/refunds";
 
 export const EXPENSE_METHODS = {
   cash: "Cash",
@@ -137,13 +138,15 @@ export async function profitAndLoss(tenantId: string, start: Date, end: Date) {
     days.set(d.day, row);
   }
 
-  const events = await eventIncome(tenantId, start, end);
-  const income = sales.total + events.total;
+  const [events, refunds] = await Promise.all([eventIncome(tenantId, start, end), refundTotal(tenantId, start, end)]);
+  const income = sales.total + events.total - refunds.total;
   const profit = income - exTotals.total;
   return {
     sales,
     /** Catering advances and payments received (refunds subtract). */
     events,
+    /** Money given back on orders this period (counted when refunded). */
+    refunds,
     income,
     bySource,
     outstanding,

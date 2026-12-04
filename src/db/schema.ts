@@ -154,6 +154,8 @@ export const orders = mysqlTable(
     takenBy: str("taken_by"),
     customerId: uuidCol("customer_id"),
     /** Required when an order is cancelled; shown to the customer and reported in admin. */
+    /** Money given back so far (see order_refunds). */
+    refundedAmount: int("refunded_amount").notNull().default(0),
     cancelReason: str("cancel_reason", 255),
     cancelledAt: ts("cancelled_at"),
     cancelledBy: str("cancelled_by"),
@@ -434,4 +436,43 @@ export const eventPayments = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [index("event_payments_event").on(t.eventId), index("event_payments_tenant_paid").on(t.tenantId, t.paidAt)],
+);
+
+/** A customer's rating of a finished order, left from their order page. One per order. */
+export const orderRatings = mysqlTable(
+  "order_ratings",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    orderId: uuidCol("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    rating: int("rating").notNull(),
+    /** Quick tags the customer tapped, e.g. "Tasty", "Late". */
+    tags: jsonText<string[]>("tags"),
+    comment: text("comment"),
+    /** Set when staff turn the rating into a website review. */
+    testimonialId: uuidCol("testimonial_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("order_ratings_order").on(t.orderId), index("order_ratings_tenant").on(t.tenantId, t.createdAt)],
+);
+
+/** Money given back to a customer for an order (all or part of it). */
+export const orderRefunds = mysqlTable(
+  "order_refunds",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    orderId: uuidCol("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    amount: int("amount").notNull(),
+    method: str("method", 16).$type<"cash" | "qr" | "bank" | "esewa" | "khalti" | "store_credit">().notNull(),
+    reason: str("reason", 255).notNull(),
+    reference: str("reference", 64),
+    createdBy: str("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("order_refunds_order").on(t.orderId), index("order_refunds_tenant").on(t.tenantId, t.createdAt)],
 );

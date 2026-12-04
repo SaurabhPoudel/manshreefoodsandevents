@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getOrderById, STATUS_LABELS, type OrderStatus } from "@/lib/orders";
+import { ratingForOrder } from "@/lib/ratings";
+import { REFUND_METHODS, refundsForOrder } from "@/lib/refunds";
+import { RefundForm } from "@/components/admin/refund-form";
 import { Badge, Loading, PageTitle, Panel } from "@/components/admin/ui";
 import { OrderActions } from "@/components/admin/order-actions";
 import { OrderPrintButtons } from "@/components/admin/order-print";
@@ -31,8 +34,12 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
   if (!found) notFound();
   const { order, items } = found;
   const track = siteUrl(`/order/${order.trackingToken}`);
-  const settings = await getSettings();
+  const [settings, rating, refunds] = await Promise.all([getSettings(), ratingForOrder(order.id), refundsForOrder(order.id)]);
   const reasons = settings.ordering.cancelReasons;
+  const canRefund =
+    (user.role === "owner" || user.role === "manager") &&
+    (order.paymentStatus === "paid" || (order.paymentMethod === "cod" && order.status === "delivered")) &&
+    order.refundedAmount < order.total;
   return (
     <>
       <PageTitle
@@ -99,6 +106,35 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
           )}
         </Panel>
         <div className="space-y-6">
+          {rating && (
+            <Panel title="Customer rating">
+              <p className="text-2xl text-brass-500" aria-label={`${rating.rating} out of 5`}>
+                {"★".repeat(rating.rating)}
+                <span className="text-cream-300">{"★".repeat(5 - rating.rating)}</span>
+              </p>
+              {rating.tags && rating.tags.length > 0 && <p className="mt-1 text-sm text-ink-700">{rating.tags.join(" · ")}</p>}
+              {rating.comment && <p className="mt-2 rounded-xl bg-cream-100 p-3 text-sm">“{rating.comment}”</p>}
+            </Panel>
+          )}
+          {(refunds.length > 0 || canRefund) && (
+            <Panel title="Refunds">
+              {refunds.length > 0 && (
+                <ul className="mb-4 space-y-2 text-sm">
+                  {refunds.map((r) => (
+                    <li key={r.id}>
+                      <span className="font-semibold">{npr(r.amount)}</span> · {REFUND_METHODS[r.method]} · {formatDateTime(r.createdAt)}
+                      <span className="block text-ink-500">
+                        {r.reason}
+                        {r.reference ? ` · ${r.reference}` : ""}
+                        {r.createdBy ? ` · by ${r.createdBy}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {canRefund && <RefundForm orderId={order.id} left={order.total - order.refundedAmount} paidWith={order.paymentMethod} />}
+            </Panel>
+          )}
           <Panel title="Customer">
             <p className="font-semibold">{order.customerName}</p>
             {order.phone && (
