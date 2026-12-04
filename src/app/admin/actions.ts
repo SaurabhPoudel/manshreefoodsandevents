@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { and, eq, ne } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -76,8 +77,9 @@ async function saveUpload(tenantId: string, file: File | null): Promise<string |
   if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(file.type)) throw new Error("Please upload a JPG, PNG, WebP or AVIF image.");
   if (file.size > MAX_IMAGE) throw new Error("Images must be under 4 MB.");
   const bytes = Buffer.from(await file.arrayBuffer());
-  const [row] = await db().insert(s.media).values({ tenantId, mime: file.type, bytes, size: file.size }).returning({ id: s.media.id });
-  return `/media/${row.id}`;
+  const id = randomUUID();
+  await db().insert(s.media).values({ id, tenantId, mime: file.type, bytes, size: file.size });
+  return `/media/${id}`;
 }
 
 // ---------- Menu ----------
@@ -381,7 +383,7 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   await db()
     .insert(s.settings)
     .values({ tenantId: user.tenantId, data: parsed.data })
-    .onConflictDoUpdate({ target: s.settings.tenantId, set: { data: parsed.data, updatedAt: new Date() } });
+    .onDuplicateKeyUpdate({ set: { data: parsed.data, updatedAt: new Date() } });
   updateTag(TAGS.settings);
   return { ok: true, message: "Settings saved. The website is updated." };
 }

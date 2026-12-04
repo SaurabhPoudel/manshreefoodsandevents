@@ -1,9 +1,9 @@
 import "server-only";
-import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
+import mysql from "mysql2/promise";
 import * as schema from "./schema";
 
-type DB = PostgresJsDatabase<typeof schema>;
+type DB = MySql2Database<typeof schema>;
 
 const globalForDb = globalThis as unknown as { __db?: DB };
 
@@ -11,18 +11,20 @@ export function hasDatabase() {
   return Boolean(process.env.DATABASE_URL);
 }
 
-/** Shared Postgres connection. Works with Supabase, Neon or any Postgres 14+. */
+/** Shared MySQL / MariaDB pool (Hostinger databases are MariaDB). */
 export function db(): DB {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL is not set");
   }
   if (!globalForDb.__db) {
-    const client = postgres(process.env.DATABASE_URL, {
-      max: Number(process.env.DATABASE_POOL_SIZE ?? 5),
-      prepare: false, // required for Supabase's transaction pooler
-      connect_timeout: 10,
+    const pool = mysql.createPool({
+      uri: process.env.DATABASE_URL,
+      connectionLimit: Number(process.env.DATABASE_POOL_SIZE ?? 5),
+      timezone: "Z", // store and read every timestamp as UTC
+      charset: "utf8mb4",
+      connectTimeout: 10_000,
     });
-    globalForDb.__db = drizzle(client, { schema });
+    globalForDb.__db = drizzle(pool, { schema, mode: "default" });
   }
   return globalForDb.__db;
 }

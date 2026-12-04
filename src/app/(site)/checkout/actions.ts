@@ -26,11 +26,11 @@ export async function retryPayment(token: string, method: "cod" | "khalti" | "es
   if (order.status === "cancelled") return { ok: false, error: "This order was cancelled." };
   const pay = await paymentAvailability();
   if (!pay[method]) return { ok: false, error: "That payment method is not available." };
-  const [updated] = await db()
+  await db()
     .update(s.orders)
     .set({ paymentMethod: method, paymentStatus: "pending", updatedAt: new Date() })
-    .where(eq(s.orders.id, order.id))
-    .returning();
+    .where(eq(s.orders.id, order.id));
+  const [updated] = await db().select().from(s.orders).where(eq(s.orders.id, order.id));
   if (method === "cod") after(() => notifyStaff("new", toSummary(updated, items)));
   return startPayment(updated);
 }

@@ -13,16 +13,18 @@ jobs:
   check:
     runs-on: ubuntu-latest
     services:
-      postgres:
-        image: postgres:16
+      mariadb:
+        image: mariadb:11.4
         env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: manshree
-        ports: ["5432:5432"]
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: manshree
+          MARIADB_USER: manshree
+          MARIADB_PASSWORD: manshree
+        ports: ["3306:3306"]
         options: >-
-          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-timeout 5s --health-retries 20
     env:
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/manshree
+      DATABASE_URL: mysql://manshree:manshree@127.0.0.1:3306/manshree
       AUTH_SECRET: ci-only-secret-at-least-32-characters-long
       NEXT_PUBLIC_SITE_URL: https://manshreefoodsandevents.com
       TENANT_SLUG: manshree

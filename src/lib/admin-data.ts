@@ -15,24 +15,24 @@ export async function dashboardStats(tenantId: string, nowMs: number) {
   const week = nepalDayStart(nowMs, 6);
   const [t] = await db()
     .select({
-      count: sql<number>`count(*)::int`,
-      revenue: sql<number>`coalesce(sum(${s.orders.total}) filter (where ${s.orders.status} <> 'cancelled'), 0)::int`,
+      count: sql<number>`count(*)`.mapWith(Number),
+      revenue: sql<number>`coalesce(sum(case when ${s.orders.status} <> 'cancelled' then ${s.orders.total} else 0 end), 0)`.mapWith(Number),
     })
     .from(s.orders)
     .where(and(eq(s.orders.tenantId, tenantId), gte(s.orders.createdAt, today)));
   const [w] = await db()
     .select({
-      count: sql<number>`count(*)::int`,
-      revenue: sql<number>`coalesce(sum(${s.orders.total}) filter (where ${s.orders.status} <> 'cancelled'), 0)::int`,
+      count: sql<number>`count(*)`.mapWith(Number),
+      revenue: sql<number>`coalesce(sum(case when ${s.orders.status} <> 'cancelled' then ${s.orders.total} else 0 end), 0)`.mapWith(Number),
     })
     .from(s.orders)
     .where(and(eq(s.orders.tenantId, tenantId), gte(s.orders.createdAt, week)));
   const [active] = await db()
-    .select({ count: sql<number>`count(*)::int` })
+    .select({ count: sql<number>`count(*)`.mapWith(Number) })
     .from(s.orders)
     .where(and(eq(s.orders.tenantId, tenantId), inArray(s.orders.status, [...ACTIVE_STATUSES])));
   const top = await db()
-    .select({ name: s.orderItems.name, qty: sql<number>`sum(${s.orderItems.quantity})::int` })
+    .select({ name: s.orderItems.name, qty: sql<number>`sum(${s.orderItems.quantity})`.mapWith(Number) })
     .from(s.orderItems)
     .innerJoin(s.orders, eq(s.orders.id, s.orderItems.orderId))
     .where(and(eq(s.orders.tenantId, tenantId), gte(s.orders.createdAt, week), sql`${s.orders.status} <> 'cancelled'`))
@@ -69,10 +69,10 @@ export async function listOrders(tenantId: string, opts: { statuses?: string[]; 
 export async function prepSheet(tenantId: string) {
   return db()
     .select({
-      day: sql<string>`to_char(${s.orders.scheduledFor} at time zone 'Asia/Kathmandu', 'YYYY-MM-DD')`,
+      day: sql<string>`date_format(date_add(${s.orders.scheduledFor}, interval 345 minute), '%Y-%m-%d')` /* Nepal is UTC+05:45 with no DST; avoids needing MySQL time zone tables */,
       name: s.orderItems.name,
       variant: s.orderItems.variant,
-      qty: sql<number>`sum(${s.orderItems.quantity})::int`,
+      qty: sql<number>`sum(${s.orderItems.quantity})`.mapWith(Number),
     })
     .from(s.orderItems)
     .innerJoin(s.orders, eq(s.orders.id, s.orderItems.orderId))
