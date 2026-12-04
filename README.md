@@ -188,6 +188,19 @@ Switch on in **Site settings → Loyalty points** and set:
 
 **Admin:** each customer's page shows their balance and history, and managers can add or remove points with a reason.
 
+## Catering and events
+
+- **Requests:** customers fill in the form on `/catering` (event type, date, guests, venue, dishes they like). Each request gets a number like EV-1001 and a private page at `/quote/<link>`. A Telegram alert is sent when Telegram is set up.
+- **Quotes:** in **Admin → Catering & events**, build the quote:
+  - Add menu items (per-person menus use the guest count) or custom lines.
+  - Add a discount, the advance to confirm (default from Site settings), and how long the quote stays valid.
+  - **Save and send** puts the quote on the customer's page. Share it with the WhatsApp button or the copy link.
+- **Accepting and paying:**
+  - The customer taps **Accept** on their page.
+  - The page then shows the advance due, the counter payment QR codes and the payment note from Site settings.
+  - Staff record each advance, payment or refund. Once the advance is covered, the event is confirmed.
+- **Finance:** catering payments count as income in Profit and loss.
+
 ## Reusing for another client
 
 Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), set the region variables in `.env.example` (time zone, currency, phone format), then brand it entirely from `/admin`.

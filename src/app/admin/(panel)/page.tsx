@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { ACTIVE_STATUSES, cancellationStats, dashboardStats, listOrders, prepSheet } from "@/lib/admin-data";
 import { getSettings } from "@/lib/data";
+import { newEventCount } from "@/lib/events";
 import { formatDateTime } from "@/lib/format";
 import { Loading, PageTitle, Panel } from "@/components/admin/ui";
 import { OrderCard } from "@/components/admin/order-card";
@@ -21,6 +22,7 @@ async function Dashboard() {
     cancellationStats(user.tenantId, now),
     getSettings(),
   ]);
+  const newEvents = user.role === "owner" || user.role === "manager" ? await newEventCount(user.tenantId) : 0;
   const newCount = active.filter((o) => o.status === "new").length;
   const byDay = Object.entries(
     prep.reduce<Record<string, typeof prep>>((acc, r) => {
@@ -34,6 +36,12 @@ async function Dashboard() {
       <PageTitle title={`Namaste, ${user.name.split(" ")[0]}`} actions={<LiveOrders newCount={newCount} />}>
         Live orders refresh automatically every 15 seconds.
       </PageTitle>
+      {newEvents > 0 && (
+        <Link href="/admin/events?view=requests" className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-brass-100 px-5 py-4 font-semibold text-ink-900 hover:bg-brass-200">
+          {newEvents === 1 ? "1 new catering request is waiting for a quote" : `${newEvents} new catering requests are waiting for a quote`}
+          <span className="text-maroon-700">Open</span>
+        </Link>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           ["Orders today", String(stats.today.count)],

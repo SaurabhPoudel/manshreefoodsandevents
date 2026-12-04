@@ -37,7 +37,7 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // Private pages: never cache them in shared caches, and keep them out of search results.
       {
-        source: "/(admin|order|pay)/:path*",
+        source: "/(admin|order|pay|quote|receipt)/:path*",
         headers: [
           { key: "Cache-Control", value: "private, no-store" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },

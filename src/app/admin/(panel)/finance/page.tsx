@@ -22,7 +22,7 @@ async function Finance({ searchParams }: PageProps<"/admin/finance">) {
   const range = monthRange(m);
   const [pl, settings] = await Promise.all([profitAndLoss(user.tenantId, range.start, range.end), getSettings()]);
   const { billing } = settings;
-  const outputVat = billing.vatRegistered ? vatBreakdown(pl.sales.total, billing.vatRate).vat : 0;
+  const outputVat = billing.vatRegistered ? vatBreakdown(pl.income, billing.vatRate).vat : 0;
   const maxCat = Math.max(1, ...pl.byCategory.map((c) => c.total));
   const isFuture = m > monthKey(now);
 
@@ -56,8 +56,10 @@ async function Finance({ searchParams }: PageProps<"/admin/finance">) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Panel>
           <p className="text-sm text-ink-500">Sales</p>
-          <p className="mt-1 font-display text-3xl font-semibold text-maroon-800">{npr(pl.sales.total)}</p>
-          <p className="mt-1 text-xs text-ink-500">{pl.sales.count} paid orders</p>
+          <p className="mt-1 font-display text-3xl font-semibold text-maroon-800">{npr(pl.income)}</p>
+          <p className="mt-1 text-xs text-ink-500">
+            {pl.sales.count} paid orders{pl.events.count > 0 ? ` · ${npr(pl.events.total)} catering` : ""}
+          </p>
         </Panel>
         <Panel>
           <p className="text-sm text-ink-500">Expenses</p>
@@ -80,7 +82,7 @@ async function Finance({ searchParams }: PageProps<"/admin/finance">) {
 
       <div className="mt-8 grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
         <Panel title="Where sales came from">
-          {pl.bySource.length === 0 ? (
+          {pl.bySource.length === 0 && pl.events.count === 0 ? (
             <p className="text-sm text-ink-500">No paid sales this month yet.</p>
           ) : (
             <table className="w-full text-sm">
@@ -94,6 +96,13 @@ async function Finance({ searchParams }: PageProps<"/admin/finance">) {
                     <td className="py-2 text-right font-semibold whitespace-nowrap">{npr(r.total)}</td>
                   </tr>
                 ))}
+                {pl.events.count > 0 && (
+                  <tr>
+                    <td className="py-2">Catering &amp; events (advances and payments)</td>
+                    <td className="py-2 text-right text-ink-500">{pl.events.count}</td>
+                    <td className="py-2 text-right font-semibold whitespace-nowrap">{npr(pl.events.total)}</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}

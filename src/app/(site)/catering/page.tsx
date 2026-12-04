@@ -4,6 +4,7 @@ import { Building2, Flower2, Heart, Users } from "lucide-react";
 import { getMenu, getSettings } from "@/lib/data";
 import { DishCard } from "@/components/site/dish-card";
 import { telHref, waLink } from "@/lib/format";
+import { CateringRequestForm } from "./request-form";
 
 export const metadata: Metadata = {
   title: "Catering & events in Pokhara",
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CateringPage() {
-  const [{ contact }, menu] = await Promise.all([getSettings(), getMenu()]);
+  const [{ contact, catering }, menu] = await Promise.all([getSettings(), getMenu()]);
   const party = menu.items.filter((d) => menu.categories.find((c) => c.id === d.categoryId)?.slug === "party-bulk");
   const quoteText = "Namaste! I'd like a catering quote. Event date: , guests: , venue: ";
   return (
@@ -26,8 +27,11 @@ export default async function CateringPage() {
             Tell us the date, the guests and the mood. We plan the menu with you, cook everything fresh and deliver it hot and on time.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href={waLink(contact.whatsapp, quoteText)} className="btn-brass px-8 py-4 text-base">
-              Request a quote on WhatsApp
+            <a href="#request" className="btn-brass px-8 py-4 text-base">
+              Request a quote
+            </a>
+            <a href={waLink(contact.whatsapp, quoteText)} className="btn border border-cream-50/30 px-8 py-4 text-base text-cream-50 hover:bg-cream-50/10">
+              WhatsApp us
             </a>
             <a href={telHref(contact.phones[0])} className="btn border border-cream-50/30 px-8 py-4 text-base text-cream-50 hover:bg-cream-50/10">
               Call {contact.phones[0]}
@@ -50,6 +54,17 @@ export default async function CateringPage() {
             </li>
           ))}
         </ul>
+      </section>
+      <section id="request" className="container-x scroll-mt-28 pb-16">
+        <h2 className="h-display text-3xl">Request a quote</h2>
+        <p className="mt-2 max-w-2xl text-ink-500">Tell us about your event. We&apos;ll send a written quote with the menu and price, and a link to accept it.</p>
+        <div className="mt-6">
+          <CateringRequestForm
+            eventTypes={catering.eventTypes}
+            minGuests={catering.minGuests}
+            dishes={[...party, ...menu.items.filter((d) => d.isBestseller || d.isFestival)].map((d) => d.name).filter((n, i, a) => a.indexOf(n) === i).slice(0, 18)}
+          />
+        </div>
       </section>
       {party.length > 0 && (
         <section className="container-x pb-10">

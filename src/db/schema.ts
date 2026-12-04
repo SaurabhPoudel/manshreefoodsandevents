@@ -365,3 +365,73 @@ export const loyaltyLedger = mysqlTable(
   },
   (t) => [index("loyalty_customer").on(t.customerId, t.createdAt), index("loyalty_order").on(t.orderId)],
 );
+
+export type QuoteLine = { name: string; qty: number; unit: string; price: number };
+
+/** Catering and event requests, their quote, and where they stand. */
+export const events = mysqlTable(
+  "events",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    /** Like EV-1001. */
+    number: str("number", 32).notNull(),
+    /** Unguessable link for the customer's quote page. */
+    token: str("token", 64).notNull(),
+    status: str("status", 16)
+      .$type<"new" | "quoted" | "accepted" | "confirmed" | "completed" | "cancelled" | "lost">()
+      .notNull()
+      .default("new"),
+    customerName: str("customer_name").notNull(),
+    phone: str("phone", 32).notNull(),
+    email: str("email"),
+    eventType: str("event_type", 64).notNull(),
+    eventDate: ts("event_date").notNull(),
+    /** Free text like "12:30 pm" or "evening". */
+    eventTime: str("event_time", 40),
+    guests: int("guests").notNull(),
+    venue: text("venue"),
+    /** What the customer asked for, in their words. */
+    message: text("message"),
+    /** Menu items the customer ticked as interesting. */
+    interests: jsonText<string[]>("interests"),
+    budget: int("budget"),
+    quoteLines: jsonText<QuoteLine[]>("quote_lines"),
+    quoteNotes: text("quote_notes"),
+    discount: int("discount").notNull().default(0),
+    total: int("total").notNull().default(0),
+    /** Advance needed to confirm the booking. */
+    depositDue: int("deposit_due").notNull().default(0),
+    quoteValidUntil: ts("quote_valid_until"),
+    quotedAt: ts("quoted_at"),
+    acceptedAt: ts("accepted_at"),
+    /** Staff-only notes. */
+    internalNotes: text("internal_notes"),
+    customerId: uuidCol("customer_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("events_tenant_number").on(t.tenantId, t.number), uniqueIndex("events_token").on(t.token), index("events_tenant_date").on(t.tenantId, t.eventDate)],
+);
+
+/** Money received (or refunded) for an event: deposit, balance or refund. */
+export const eventPayments = mysqlTable(
+  "event_payments",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    eventId: uuidCol("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    kind: str("kind", 16).$type<"deposit" | "balance" | "refund">().notNull(),
+    /** Positive for money in; refunds are stored as negative amounts. */
+    amount: int("amount").notNull(),
+    method: str("method", 16).$type<"cash" | "qr" | "bank" | "esewa" | "khalti" | "cheque">().notNull(),
+    reference: str("reference", 64),
+    paidAt: ts("paid_at").notNull(),
+    note: str("note"),
+    createdBy: str("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("event_payments_event").on(t.eventId), index("event_payments_tenant_paid").on(t.tenantId, t.paidAt)],
+);

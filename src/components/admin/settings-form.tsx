@@ -110,6 +110,28 @@ export function SettingsForm({ s, payments }: { s: SiteSettings; payments: { kha
           </div>
         </Panel>
 
+        <Panel title="Catering and events">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Smallest party">
+              <input name="catering.minGuests" type="number" min={1} defaultValue={s.catering.minGuests} className="input" />
+            </Field>
+            <Field label="Advance to confirm (%)">
+              <input name="catering.depositPercent" type="number" min={0} max={100} defaultValue={s.catering.depositPercent} className="input" />
+            </Field>
+            <Field label="Quote valid for (days)">
+              <input name="catering.quoteValidDays" type="number" min={1} max={90} defaultValue={s.catering.quoteValidDays} className="input" />
+            </Field>
+          </div>
+          <div className="mt-4 grid gap-4">
+            <Field label="Event types" hint="One per line, shown on the request form">
+              <textarea name="catering.eventTypes" rows={4} defaultValue={s.catering.eventTypes.join("\n")} className="input" />
+            </Field>
+            <Field label="How to pay the advance" hint="Shown on quotes, e.g. bank name and account number. The counter QR codes are shown too.">
+              <textarea name="catering.paymentNote" rows={2} maxLength={400} defaultValue={s.catering.paymentNote} className="input" />
+            </Field>
+          </div>
+        </Panel>
+
         <Panel title="Loyalty points">
           <div className="space-y-3">
             <Toggle name="loyalty.enabled" label="Give customers points on every order (by phone number)" defaultChecked={s.loyalty.enabled} />
