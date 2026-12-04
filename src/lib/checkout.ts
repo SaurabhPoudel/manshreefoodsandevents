@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
@@ -101,9 +101,11 @@ export async function placeOrder(raw: CheckoutInput, nowMs: number): Promise<Che
   const number = await nextOrderNumber(tenantId);
   const trackingToken = newToken();
   const order = await db().transaction(async (tx) => {
-    const [o] = await tx
+    const orderId = randomUUID();
+    await tx
       .insert(s.orders)
       .values({
+        id: orderId,
         tenantId,
         number,
         trackingToken,
@@ -120,8 +122,8 @@ export async function placeOrder(raw: CheckoutInput, nowMs: number): Promise<Che
         deliveryFee,
         total,
         paymentMethod: input.paymentMethod,
-      })
-      .returning();
+      });
+    const [o] = await tx.select().from(s.orders).where(eq(s.orders.id, orderId));
     await tx.insert(s.orderItems).values(lines.map((l) => ({ ...l, orderId: o.id })));
     return o;
   });

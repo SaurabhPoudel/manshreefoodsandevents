@@ -1,6 +1,6 @@
-import { drizzle } from "drizzle-orm/postgres-js";
+import { drizzle } from "drizzle-orm/mysql2";
 import { and, eq } from "drizzle-orm";
-import postgres from "postgres";
+import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import * as s from "../src/db/schema";
 import { seedCategories, seedItems, seedZones, seedTestimonials, seedFaqs } from "../src/db/seed-data";
@@ -14,18 +14,16 @@ import { settingsSchema } from "../src/lib/settings-schema";
 async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
-  const client = postgres(url, { max: 1, prepare: false });
-  const db = drizzle(client, { schema: s });
+  const client = await mysql.createConnection({ uri: url, timezone: "Z", charset: "utf8mb4" });
+  const db = drizzle(client, { schema: s, mode: "default" });
 
   const slug = process.env.TENANT_SLUG ?? "manshree";
   const name = process.env.TENANT_NAME ?? "Manshree Foods & Events";
 
   let [tenant] = await db.select().from(s.tenants).where(eq(s.tenants.slug, slug));
   if (!tenant) {
-    [tenant] = await db
-      .insert(s.tenants)
-      .values({ slug, name, domain: process.env.TENANT_DOMAIN ?? "manshreefoodsandevents.com" })
-      .returning();
+    await db.insert(s.tenants).values({ slug, name, domain: process.env.TENANT_DOMAIN ?? "manshreefoodsandevents.com" });
+    [tenant] = await db.select().from(s.tenants).where(eq(s.tenants.slug, slug));
     console.log(`Created tenant ${slug}`);
   }
   const tenantId = tenant.id;
@@ -33,14 +31,12 @@ async function main() {
   await db
     .insert(s.settings)
     .values({ tenantId, data: settingsSchema.parse({}) })
-    .onConflictDoNothing();
+    .onDuplicateKeyUpdate({ set: { tenantId } }); // no-op when settings already exist
 
   const existingCats = await db.select().from(s.categories).where(eq(s.categories.tenantId, tenantId));
   if (existingCats.length === 0) {
-    const cats = await db
-      .insert(s.categories)
-      .values(seedCategories.map((c, i) => ({ ...c, tenantId, sort: i })))
-      .returning();
+    await db.insert(s.categories).values(seedCategories.map((c, i) => ({ ...c, tenantId, sort: i })));
+    const cats = await db.select().from(s.categories).where(eq(s.categories.tenantId, tenantId));
     const bySlug = new Map(cats.map((c) => [c.slug, c.id]));
     await db.insert(s.menuItems).values(
       seedItems.map((it, i) => ({

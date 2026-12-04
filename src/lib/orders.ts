@@ -23,12 +23,19 @@ export function newToken() {
 }
 
 export async function nextOrderNumber(tenantId: string, prefix = "MS") {
-  const [row] = await db()
-    .insert(s.counters)
-    .values({ tenantId, name: "order", value: 1001 })
-    .onConflictDoUpdate({ target: [s.counters.tenantId, s.counters.name], set: { value: sql`${s.counters.value} + 1` } })
-    .returning({ value: s.counters.value });
-  return `${prefix}-${row.value}`;
+  // The upsert locks the counter row until the transaction ends, so concurrent orders never share a number.
+  const value = await db().transaction(async (tx) => {
+    await tx
+      .insert(s.counters)
+      .values({ tenantId, name: "order", value: 1001 })
+      .onDuplicateKeyUpdate({ set: { value: sql`${s.counters.value} + 1` } });
+    const [row] = await tx
+      .select({ value: s.counters.value })
+      .from(s.counters)
+      .where(and(eq(s.counters.tenantId, tenantId), eq(s.counters.name, "order")));
+    return row.value;
+  });
+  return `${prefix}-${value}`;
 }
 
 export async function getOrderByToken(token: string) {
@@ -67,14 +74,14 @@ export function toSummary(order: OrderRow, items: OrderItemRow[]): OrderSummary 
 
 /** Marks an order paid exactly once; returns true if this call changed it. */
 export async function markPaid(orderId: string, ref: string) {
-  const updated = await db()
+  const [result] = await db()
     .update(s.orders)
     .set({ paymentStatus: "paid", paymentRef: ref, status: sql`CASE WHEN ${s.orders.status} = 'new' THEN 'confirmed' ELSE ${s.orders.status} END`, updatedAt: new Date() })
-    .where(and(eq(s.orders.id, orderId), sql`${s.orders.paymentStatus} <> 'paid'`))
-    .returning();
-  if (updated[0]) {
+    .where(and(eq(s.orders.id, orderId), sql`${s.orders.paymentStatus} <> 'paid'`));
+  if (result.affectedRows > 0) {
+    const [order] = await db().select().from(s.orders).where(eq(s.orders.id, orderId));
     const items = await db().select().from(s.orderItems).where(eq(s.orderItems.orderId, orderId));
-    await notifyStaff("paid", toSummary(updated[0], items));
+    if (order) await notifyStaff("paid", toSummary(order, items));
     return true;
   }
   return false;

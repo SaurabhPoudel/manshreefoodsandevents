@@ -16,7 +16,7 @@ Website, online ordering and admin for **Manshree Foods & Events**, a Newari clo
 | Alerts | New and paid orders to a Telegram group and/or any webhook (Zapier, n8n, Make) |
 | SEO and AI search | Restaurant, Menu, FAQ and Breadcrumb structured data, sitemap, robots (AI crawlers welcome), `/llms.txt`, share image, web app manifest |
 
-Stack: Next.js 16 (App Router, Cache Components), React 19, Tailwind CSS 4, Postgres with Drizzle ORM, zod, jose. Node 20.9 or newer (22 recommended).
+Stack: Next.js 16 (App Router, Cache Components), React 19, Tailwind CSS 4, MySQL / MariaDB with Drizzle ORM, zod, jose. Node 20.9 or newer (22 recommended).
 
 ## Run locally
 
@@ -33,12 +33,13 @@ Without `DATABASE_URL` the public site still renders from built-in sample data, 
 
 Hostinger runs Next.js on its **Node.js Web App** hosting, available on Business, Cloud Startup / Professional / Enterprise plans (and VPS with manual setup). The old static-only plans cannot run this app.
 
-### 1. Create the database (one time, free)
+### 1. Create the database (one time)
 
-Hostinger's shared plans include MySQL only, so use a hosted Postgres:
+Use the MySQL database that comes with the Hostinger plan:
 
-- **Supabase** (recommended): create a project in the **Singapore** region (closest to Nepal), then Project settings > Database > Connection string > **Transaction pooler**. Copy the URI and put the database password in it.
-- Neon works the same way.
+1. hPanel > **Databases** > **Management** > create a database and user (note the database name, username and password).
+2. Your connection string is `mysql://USERNAME:PASSWORD@localhost:3306/DATABASE`. Use the host hPanel shows if it is not `localhost`.
+3. If the password has symbols, URL-encode them (`@` becomes `%40`, `#` becomes `%23`, `/` becomes `%2F`).
 
 ### 2. Create the web app
 
@@ -55,7 +56,7 @@ Hostinger's shared plans include MySQL only, so use a hosted Postgres:
 
 | Variable | Value |
 | --- | --- |
-| `DATABASE_URL` | Supabase transaction-pooler URI |
+| `DATABASE_URL` | `mysql://USERNAME:PASSWORD@localhost:3306/DATABASE` from step 1 |
 | `AUTH_SECRET` | a long random string (`openssl rand -base64 32`) |
 | `NEXT_PUBLIC_SITE_URL` | `https://manshreefoodsandevents.com` |
 | `TENANT_SLUG` | `manshree` |

@@ -1,57 +1,70 @@
 import {
-  pgTable,
-  uuid,
+  mysqlTable,
+  varchar,
   text,
-  integer,
+  int,
   boolean,
-  timestamp,
-  jsonb,
+  datetime,
   primaryKey,
   uniqueIndex,
   index,
   customType,
-} from "drizzle-orm/pg-core";
+} from "drizzle-orm/mysql-core";
 import { sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import type { SiteSettings } from "@/lib/settings-schema";
 
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
-  dataType() {
-    return "bytea";
-  },
+/**
+ * MySQL / MariaDB schema (Hostinger's databases are MariaDB).
+ * JSON is stored as LONGTEXT and parsed here, because MariaDB's JSON type is an alias
+ * for LONGTEXT and drivers return it as a string.
+ */
+const jsonText = <T>(name: string) =>
+  customType<{ data: T; driverData: string }>({
+    dataType: () => "longtext",
+    toDriver: (v) => JSON.stringify(v),
+    fromDriver: (v) => (typeof v === "string" ? JSON.parse(v) : v) as T,
+  })(name);
+
+const longblob = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "longblob",
 });
 
-const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
-const tenantId = () => uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" });
-const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
-const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+const uuidCol = (name: string) => varchar(name, { length: 36 });
+const id = () => uuidCol("id").primaryKey().$defaultFn(() => randomUUID());
+const tenantId = () => uuidCol("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" });
+const ts = (name: string) => datetime(name, { mode: "date", fsp: 3 });
+const createdAt = () => ts("created_at").notNull().default(sql`CURRENT_TIMESTAMP(3)`);
+const updatedAt = () => ts("updated_at").notNull().default(sql`CURRENT_TIMESTAMP(3)`);
+const str = (name: string, length = 191) => varchar(name, { length });
 
 /** One row per business. Every other table belongs to a tenant, so the same code serves many clients. */
-export const tenants = pgTable("tenants", {
+export const tenants = mysqlTable("tenants", {
   id: id(),
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  domain: text("domain"),
+  slug: str("slug").notNull().unique(),
+  name: str("name").notNull(),
+  domain: str("domain"),
   createdAt: createdAt(),
 });
 
-export const settings = pgTable("settings", {
-  tenantId: uuid("tenant_id")
+export const settings = mysqlTable("settings", {
+  tenantId: uuidCol("tenant_id")
     .primaryKey()
     .references(() => tenants.id, { onDelete: "cascade" }),
-  data: jsonb("data").$type<SiteSettings>().notNull(),
+  data: jsonText<SiteSettings>("data").notNull(),
   updatedAt: updatedAt(),
 });
 
-export const categories = pgTable(
+export const categories = mysqlTable(
   "categories",
   {
     id: id(),
     tenantId: tenantId(),
-    slug: text("slug").notNull(),
-    name: text("name").notNull(),
-    nameNe: text("name_ne"),
+    slug: str("slug").notNull(),
+    name: str("name").notNull(),
+    nameNe: str("name_ne"),
     description: text("description"),
-    sort: integer("sort").notNull().default(0),
+    sort: int("sort").notNull().default(0),
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
   },
@@ -60,74 +73,71 @@ export const categories = pgTable(
 
 export type Variant = { name: string; price: number };
 
-export const menuItems = pgTable(
+export const menuItems = mysqlTable(
   "menu_items",
   {
     id: id(),
     tenantId: tenantId(),
-    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
-    slug: text("slug").notNull(),
-    name: text("name").notNull(),
-    nameNe: text("name_ne"),
-    description: text("description").notNull().default(""),
+    categoryId: uuidCol("category_id").references(() => categories.id, { onDelete: "set null" }),
+    slug: str("slug").notNull(),
+    name: str("name").notNull(),
+    nameNe: str("name_ne"),
+    description: text("description").notNull().$default(() => ""),
     /** Price in whole Nepali rupees for the base unit. */
-    price: integer("price").notNull(),
-    unit: text("unit").notNull().default("plate"),
-    variants: jsonb("variants").$type<Variant[]>().notNull().default([]),
-    imageUrl: text("image_url"),
+    price: int("price").notNull(),
+    unit: str("unit", 64).notNull().default("plate"),
+    variants: jsonText<Variant[]>("variants").notNull().$default(() => []),
+    imageUrl: str("image_url", 512),
     isVeg: boolean("is_veg").notNull().default(false),
-    spiceLevel: integer("spice_level").notNull().default(0),
-    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    spiceLevel: int("spice_level").notNull().default(0),
+    tags: jsonText<string[]>("tags").notNull().$default(() => []),
     isBestseller: boolean("is_bestseller").notNull().default(false),
     isAvailable: boolean("is_available").notNull().default(true),
     isFestival: boolean("is_festival").notNull().default(false),
-    sort: integer("sort").notNull().default(0),
+    sort: int("sort").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex("menu_items_tenant_slug").on(t.tenantId, t.slug), index("menu_items_category").on(t.categoryId)],
 );
 
-export const deliveryZones = pgTable("delivery_zones", {
+export const deliveryZones = mysqlTable("delivery_zones", {
   id: id(),
   tenantId: tenantId(),
-  name: text("name").notNull(),
-  fee: integer("fee").notNull().default(0),
-  minOrder: integer("min_order").notNull().default(0),
+  name: str("name").notNull(),
+  fee: int("fee").notNull().default(0),
+  minOrder: int("min_order").notNull().default(0),
   active: boolean("active").notNull().default(true),
-  sort: integer("sort").notNull().default(0),
+  sort: int("sort").notNull().default(0),
 });
 
-export const orders = pgTable(
+export const orders = mysqlTable(
   "orders",
   {
     id: id(),
     tenantId: tenantId(),
     /** Short human number shown to customers and staff, e.g. MS-1042. */
-    number: text("number").notNull(),
+    number: str("number", 32).notNull(),
     /** Unguessable token for the public order-tracking link. */
-    trackingToken: text("tracking_token").notNull().unique(),
-    customerName: text("customer_name").notNull(),
-    phone: text("phone").notNull(),
-    email: text("email"),
-    fulfilment: text("fulfilment", { enum: ["delivery", "pickup"] }).notNull(),
+    trackingToken: str("tracking_token", 64).notNull().unique(),
+    customerName: str("customer_name").notNull(),
+    phone: str("phone", 32).notNull(),
+    email: str("email"),
+    fulfilment: str("fulfilment", 16).$type<"delivery" | "pickup">().notNull(),
     address: text("address"),
-    zoneId: uuid("zone_id"),
-    zoneName: text("zone_name"),
-    scheduledFor: timestamp("scheduled_for", { withTimezone: true }),
+    zoneId: uuidCol("zone_id"),
+    zoneName: str("zone_name"),
+    scheduledFor: ts("scheduled_for"),
     notes: text("notes"),
-    subtotal: integer("subtotal").notNull(),
-    deliveryFee: integer("delivery_fee").notNull().default(0),
-    discount: integer("discount").notNull().default(0),
-    total: integer("total").notNull(),
-    paymentMethod: text("payment_method", { enum: ["cod", "khalti", "esewa"] }).notNull(),
-    paymentStatus: text("payment_status", { enum: ["pending", "paid", "failed", "refunded"] })
-      .notNull()
-      .default("pending"),
-    paymentRef: text("payment_ref"),
-    status: text("status", {
-      enum: ["new", "confirmed", "preparing", "out_for_delivery", "ready", "delivered", "cancelled"],
-    })
+    subtotal: int("subtotal").notNull(),
+    deliveryFee: int("delivery_fee").notNull().default(0),
+    discount: int("discount").notNull().default(0),
+    total: int("total").notNull(),
+    paymentMethod: str("payment_method", 16).$type<"cod" | "khalti" | "esewa">().notNull(),
+    paymentStatus: str("payment_status", 16).$type<"pending" | "paid" | "failed" | "refunded">().notNull().default("pending"),
+    paymentRef: str("payment_ref"),
+    status: str("status", 32)
+      .$type<"new" | "confirmed" | "preparing" | "out_for_delivery" | "ready" | "delivered" | "cancelled">()
       .notNull()
       .default("new"),
     createdAt: createdAt(),
@@ -136,69 +146,69 @@ export const orders = pgTable(
   (t) => [uniqueIndex("orders_tenant_number").on(t.tenantId, t.number), index("orders_tenant_created").on(t.tenantId, t.createdAt)],
 );
 
-export const orderItems = pgTable("order_items", {
+export const orderItems = mysqlTable("order_items", {
   id: id(),
-  orderId: uuid("order_id")
+  orderId: uuidCol("order_id")
     .notNull()
     .references(() => orders.id, { onDelete: "cascade" }),
-  menuItemId: uuid("menu_item_id"),
-  name: text("name").notNull(),
-  variant: text("variant"),
-  unitPrice: integer("unit_price").notNull(),
-  quantity: integer("quantity").notNull(),
-  lineTotal: integer("line_total").notNull(),
+  menuItemId: uuidCol("menu_item_id"),
+  name: str("name").notNull(),
+  variant: str("variant"),
+  unitPrice: int("unit_price").notNull(),
+  quantity: int("quantity").notNull(),
+  lineTotal: int("line_total").notNull(),
 });
 
-export const testimonials = pgTable("testimonials", {
+export const testimonials = mysqlTable("testimonials", {
   id: id(),
   tenantId: tenantId(),
-  name: text("name").notNull(),
+  name: str("name").notNull(),
   text: text("text").notNull(),
-  rating: integer("rating").notNull().default(5),
-  source: text("source"),
+  rating: int("rating").notNull().default(5),
+  source: str("source"),
   active: boolean("active").notNull().default(true),
-  sort: integer("sort").notNull().default(0),
+  sort: int("sort").notNull().default(0),
 });
 
-export const faqs = pgTable("faqs", {
+export const faqs = mysqlTable("faqs", {
   id: id(),
   tenantId: tenantId(),
   question: text("question").notNull(),
   answer: text("answer").notNull(),
   active: boolean("active").notNull().default(true),
-  sort: integer("sort").notNull().default(0),
+  sort: int("sort").notNull().default(0),
 });
 
-export const adminUsers = pgTable(
+export const adminUsers = mysqlTable(
   "admin_users",
   {
     id: id(),
     tenantId: tenantId(),
-    email: text("email").notNull(),
-    name: text("name").notNull(),
-    passwordHash: text("password_hash").notNull(),
-    role: text("role", { enum: ["owner", "manager", "kitchen"] }).notNull().default("manager"),
+    email: str("email").notNull(),
+    name: str("name").notNull(),
+    passwordHash: str("password_hash").notNull(),
+    role: str("role", 16).$type<"owner" | "manager" | "kitchen">().notNull().default("manager"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("admin_users_tenant_email").on(t.tenantId, t.email)],
 );
 
 /** Uploaded images live in the database so they survive redeploys on any host. */
-export const media = pgTable("media", {
+export const media = mysqlTable("media", {
   id: id(),
   tenantId: tenantId(),
-  mime: text("mime").notNull(),
-  bytes: bytea("bytes").notNull(),
-  size: integer("size").notNull(),
+  mime: str("mime", 64).notNull(),
+  bytes: longblob("bytes").notNull(),
+  size: int("size").notNull(),
   createdAt: createdAt(),
 });
 
-export const counters = pgTable(
+export const counters = mysqlTable(
   "counters",
   {
     tenantId: tenantId(),
-    name: text("name").notNull(),
-    value: integer("value").notNull().default(1000),
+    name: str("name", 64).notNull(),
+    value: int("value").notNull().default(1000),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.name] })],
 );
