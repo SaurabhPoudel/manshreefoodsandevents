@@ -44,6 +44,16 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
+      // Admin screens may talk to a receipt printer plugged in by USB, serial or Bluetooth (Printer setup).
+      {
+        source: "/admin/:path*",
+        headers: [
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(self), serial=(self), bluetooth=(self), interest-cohort=()",
+          },
+        ],
+      },
     ];
   },
   cacheComponents: true,

@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { placeCounterOrder, payCounterBill, type CounterResult } from "@/app/admin/pos/actions";
+import { afterCounterSale, printKitchenTicket, printReceipt } from "@/lib/printing/jobs";
 import { npr, waLink } from "@/lib/format";
 import { cashSuggestions } from "@/lib/order-labels";
 import { REGION } from "@/lib/region";
@@ -80,6 +81,7 @@ export function PosScreen({
   const [paying, setPaying] = useState<{ kind: "cart" } | { kind: "bill"; bill: OpenBill } | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [printNote, setPrintNote] = useState<string | null>(null);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -140,6 +142,8 @@ export function PosScreen({
         return;
       }
       setDone({ ...res, phone, table: fulfilment === "dine_in" ? table || null : null });
+      setPrintNote(null);
+      afterCounterSale({ orderId: res.orderId, placed: true, paid: res.paid, cash: payment?.method === "cash" }).then(setPrintNote);
       setPaying(null);
       reset();
       router.refresh();
@@ -155,6 +159,8 @@ export function PosScreen({
         return;
       }
       setDone({ ...res, phone: "", table: bill.table });
+      setPrintNote(null);
+      afterCounterSale({ orderId: res.orderId, placed: false, paid: true, cash: payment.method === "cash" }).then(setPrintNote);
       setPaying(null);
       setBillsOpen(false);
       router.refresh();
@@ -525,12 +531,20 @@ export function PosScreen({
               <p className="mt-3 rounded-xl bg-brass-100 px-4 py-3 text-lg font-semibold text-ink-900">Give change: {npr(done.change)}</p>
             )}
           </div>
+          {printNote && (
+            <p role="alert" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {printNote}{" "}
+              <a href={`/receipt/${done.token}?print=1`} target="_blank" rel="noopener" className="font-semibold underline">
+                Open the receipt page
+              </a>{" "}
+              or check <a href="/admin/printer" className="font-semibold underline">Printer setup</a>.
+            </p>
+          )}
           <div className="mt-6 grid gap-2 sm:grid-cols-2">
             {done.paid && (
-              <a href={`/receipt/${done.token}?print=1`} target="_blank" rel="noopener" className="btn-ghost">
-                <Printer className="h-4 w-4" /> Print receipt
-              </a>
+              <PrintAction label="Print receipt" run={() => printReceipt(done.orderId)} onError={setPrintNote} />
             )}
+            <PrintAction label="Kitchen ticket" run={() => printKitchenTicket(done.orderId)} onError={setPrintNote} />
             {done.paid && done.phone && (
               <a
                 href={waLink(`${REGION.phoneCountryCode}${done.phone}`, `Thank you for your order! Your receipt: ${window.location.origin}/receipt/${done.token}`)}
@@ -683,5 +697,25 @@ function PaymentModal({
         </div>
       )}
     </Modal>
+  );
+}
+
+function PrintAction({ label, run, onError }: { label: string; run: () => Promise<void>; onError: (msg: string | null) => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      className="btn-ghost"
+      onClick={() => {
+        setBusy(true);
+        run().then(
+          () => onError(null),
+          (e: Error) => onError(`${label}: ${e.message}`),
+        ).finally(() => setBusy(false));
+      }}
+    >
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />} {label}
+    </button>
   );
 }

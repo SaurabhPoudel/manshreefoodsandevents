@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getOrderById, STATUS_LABELS, type OrderStatus } from "@/lib/orders";
 import { Badge, Loading, PageTitle, Panel } from "@/components/admin/ui";
 import { OrderActions } from "@/components/admin/order-actions";
+import { OrderPrintButtons } from "@/components/admin/order-print";
 import { formatDateTime, npr, siteUrl, waLink } from "@/lib/format";
 import { REGION } from "@/lib/region";
 import { fulfilmentLabel, paymentLabel } from "@/lib/order-labels";
@@ -189,11 +190,7 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
                 <button className="btn-ghost w-full py-2">Mark as paid</button>
               </form>
             )}
-            {order.paymentStatus === "paid" && (
-              <a href={`/receipt/${order.trackingToken}?print=1`} target="_blank" rel="noopener" className="btn-ghost mt-3 w-full py-2">
-                Print receipt{order.billNumber ? ` · ${order.billNumber}` : ""}
-              </a>
-            )}
+            <OrderPrintButtons orderId={order.id} paid={order.paymentStatus === "paid"} billNumber={order.billNumber} token={order.trackingToken} />
             {order.paymentRef && (
               <p className="mt-3 text-xs break-all text-ink-500">
                 Payment ref: {order.paymentRef}

@@ -130,6 +130,25 @@ Only the **owner** role sees **Finance (owner)** in the admin. Managers, cashier
 - **For your accountant:** monthly sales and expense spreadsheets (CSV, opens in Excel).
 - **Expense categories** are edited in Site settings.
 
+## Printers (receipts, kitchen tickets, cash drawer)
+
+Open **Admin → Printer** on each tablet or computer that has a printer. Settings are saved per device.
+
+- **How it prints:**
+  - **Print dialog:** any printer the device can already use.
+  - **USB cable:** WebUSB. Works in Chrome on Android tablets, Mac, Linux and ChromeOS. On Windows it needs the WinUSB driver, so on Windows use the print dialog or a COM port instead.
+  - **Bluetooth:** Web Bluetooth, for Bluetooth LE thermal printers.
+  - **Serial / COM port:** Web Serial, which also covers Bluetooth printers paired in Windows.
+  - USB, Bluetooth and serial send ESC/POS commands straight to the printer, which works with most 58 mm and 80 mm thermal printers.
+- **What prints automatically:**
+  - Kitchen tickets for new orders on the kitchen screen.
+  - A kitchen ticket when the counter places an order.
+  - The receipt as soon as a bill is paid.
+  - The cash drawer opens on cash payments. It plugs into the printer's RJ11 port.
+- **Manual print buttons** are on the kitchen tickets, the counter's done screen and each order page.
+- **Silent printing with the print dialog:** start Chrome with `--kiosk-printing` so it prints without asking.
+- **Nepali text:** direct printing uses English letters only. Use the print dialog for Nepali text.
+
 ## Reusing for another client
 
 Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), set the region variables in `.env.example` (time zone, currency, phone format), then brand it entirely from `/admin`.

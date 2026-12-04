@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { ArrowLeft, Bell, BellOff, Bike, Loader2, Maximize, Store, Utensils, WifiOff } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Bike, Loader2, Maximize, Printer, Store, Utensils, WifiOff } from "lucide-react";
 import { setOrderStatus } from "@/app/admin/actions";
 import type { OrderStatus } from "@/lib/orders";
 import { REGION } from "@/lib/region";
 import { npr } from "@/lib/format";
 import { fulfilmentLabel, nextKitchenStep } from "@/lib/order-labels";
 import { CancelOrderButton } from "./cancel-order";
+import { printKitchenTicket } from "@/lib/printing/jobs";
+import { claimAutoPrint, loadPrefs } from "@/lib/printing/printer";
+import { usePrinterPrefs } from "@/lib/printing/use-prefs";
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener("online", cb);
@@ -89,6 +92,8 @@ export function KitchenBoard({ orders, canLeave, reasons }: { orders: KitchenOrd
   const audio = useRef<AudioContext | null>(null);
   const wakeLock = useRef<{ release(): Promise<void> } | null>(null);
   const seen = useRef<Set<string>>(new Set(orders.map((o) => o.id)));
+  const [printError, setPrintError] = useState<string | null>(null);
+  const printer = usePrinterPrefs();
 
   const fresh = orders.filter((o) => o.status === "new");
 
@@ -99,6 +104,16 @@ export function KitchenBoard({ orders, canLeave, reasons }: { orders: KitchenOrd
     arrived.forEach((o) => seen.current.add(o.id));
     if (arrived.length && started && "Notification" in window && Notification.permission === "granted") {
       new Notification(`New order ${arrived.map((o) => o.number).join(", ")}`, { tag: "kitchen-order" });
+    }
+    // Auto-print tickets for orders that arrived while this screen was open (each order only once per device).
+    if (arrived.length && started && loadPrefs().autoKitchen) {
+      for (const o of arrived) {
+        if (!claimAutoPrint(o.id)) continue;
+        printKitchenTicket(o).then(
+          () => setPrintError(null),
+          (e: Error) => setPrintError(`Ticket ${o.number} didn't print: ${e.message}`),
+        );
+      }
     }
   }, [orders, started]);
 
@@ -196,6 +211,14 @@ export function KitchenBoard({ orders, canLeave, reasons }: { orders: KitchenOrd
         <h1 className="font-display text-xl font-semibold sm:text-2xl">Kitchen</h1>
         <span className="text-lg text-cream-200 tabular-nums">{clock}</span>
         <div className="ml-auto flex items-center gap-2">
+          <Link
+            href="/admin/printer"
+            title="Printer setup"
+            className={`flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold ${printer.autoKitchen ? "bg-emerald-600/80 text-white" : "bg-white/10 text-cream-50"}`}
+          >
+            <Printer className="h-4 w-4" />
+            <span className="hidden sm:inline">{printer.autoKitchen ? "Auto-print on" : "Printer"}</span>
+          </Link>
           <span className={`hidden text-xs sm:inline ${stale ? "text-red-300" : "text-cream-200/70"}`}>
             Updated {age}s ago
           </span>
@@ -221,6 +244,18 @@ export function KitchenBoard({ orders, canLeave, reasons }: { orders: KitchenOrd
       {(!online || stale) && (
         <div role="alert" className="flex items-center justify-center gap-2 bg-red-600 px-4 py-3 font-semibold text-white">
           <WifiOff className="h-5 w-5" /> No connection. New orders will not show until the internet is back.
+        </div>
+      )}
+
+      {printError && (
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-3 bg-amber-500 px-4 py-3 font-semibold text-ink-900">
+          <Printer className="h-5 w-5" /> {printError}
+          <Link href="/admin/printer" className="underline">
+            Printer setup
+          </Link>
+          <button type="button" onClick={() => setPrintError(null)} className="rounded-lg bg-ink-900/10 px-3 py-1">
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -343,7 +378,8 @@ function Ticket({ order: o, reasons }: { order: KitchenOrder; reasons: string[] 
           {pending && <Loader2 className="h-5 w-5 animate-spin" />} {step.label}
         </button>
       )}
-      <div className="mt-2 text-center">
+      <div className="mt-2 flex items-center justify-center gap-2">
+        <PrintTicketButton order={o} />
         <CancelOrderButton
           id={o.id}
           number={o.number}
@@ -352,5 +388,27 @@ function Ticket({ order: o, reasons }: { order: KitchenOrder; reasons: string[] 
         />
       </div>
     </article>
+  );
+}
+
+function PrintTicketButton({ order }: { order: KitchenOrder }) {
+  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+  return (
+    <button
+      type="button"
+      disabled={state === "busy"}
+      title={state === "error" ? "Didn't print. Check Printer setup." : "Print kitchen ticket"}
+      onClick={() => {
+        setState("busy");
+        printKitchenTicket(order).then(
+          () => setState("idle"),
+          () => setState("error"),
+        );
+      }}
+      className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold ${state === "error" ? "text-red-700" : "text-ink-500"} hover:underline`}
+    >
+      {state === "busy" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+      {state === "error" ? "Retry print" : "Print"}
+    </button>
   );
 }
