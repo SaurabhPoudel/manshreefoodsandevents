@@ -111,7 +111,7 @@ async function ReceiptView({ params, searchParams }: PageProps<"/receipt/[token]
         )}
         {order.discount > 0 && (
           <>
-            <dt>Discount</dt>
+            <dt>Discount{order.couponCode ? ` (${order.couponCode})` : ""}</dt>
             <dd className="text-right">-{money(order.discount)}</dd>
           </>
         )}

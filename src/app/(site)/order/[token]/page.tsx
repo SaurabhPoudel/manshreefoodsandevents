@@ -117,7 +117,7 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
           )}
           {order.discount > 0 && (
             <div className="flex justify-between">
-              <dt className="text-ink-500">Discount</dt>
+              <dt className="text-ink-500">Discount{order.couponCode ? ` (${order.couponCode})` : ""}</dt>
               <dd>-{npr(order.discount)}</dd>
             </div>
           )}

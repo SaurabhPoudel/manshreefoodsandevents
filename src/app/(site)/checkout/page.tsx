@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { getSettings, getZones } from "@/lib/data";
+import { getSettings, getTenantId, getZones } from "@/lib/data";
+import { publicCoupons } from "@/lib/coupons";
+import { couponLabel } from "@/lib/coupon-math";
+import { npr } from "@/lib/format";
 import { paymentAvailability } from "@/lib/checkout";
 import { CheckoutForm } from "./checkout-form";
 
@@ -12,8 +15,15 @@ export const metadata: Metadata = {
 
 async function Checkout() {
   await connection(); // payment keys are read at request time
-  const [settings, zones, payments] = await Promise.all([getSettings(), getZones(), paymentAvailability()]);
-  return <CheckoutForm ordering={settings.ordering} zones={zones} payments={payments} phone={settings.contact.phones[0]} />;
+  const tenantId = await getTenantId();
+  const [settings, zones, payments, coupons] = await Promise.all([
+    getSettings(),
+    getZones(),
+    paymentAvailability(),
+    tenantId ? publicCoupons(tenantId).catch(() => []) : [],
+  ]);
+  const offers = coupons.map((c) => ({ code: c.code, label: couponLabel(c, npr), description: c.description }));
+  return <CheckoutForm ordering={settings.ordering} zones={zones} payments={payments} phone={settings.contact.phones[0]} offers={offers} />;
 }
 
 export default function CheckoutPage() {

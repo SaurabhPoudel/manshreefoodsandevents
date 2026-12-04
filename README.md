@@ -149,6 +149,25 @@ Open **Admin → Printer** on each tablet or computer that has a printer. Settin
 - **Silent printing with the print dialog:** start Chrome with `--kiosk-printing` so it prints without asking.
 - **Nepali text:** direct printing uses English letters only. Use the print dialog for Nepali text.
 
+## Promo codes
+
+**Admin → Promo codes** (owner and manager) creates codes for:
+- a percentage off (with an optional cap),
+- a fixed amount off,
+- or free delivery.
+
+Each code can have:
+- a minimum order,
+- start and end dates,
+- a total use limit,
+- a limit per customer (by phone number),
+- first-order-only,
+- and where it works: website, counter, or both.
+
+Codes marked **Show on the checkout page** appear as tappable offers at checkout. At the counter, type the code under the cart.
+
+Cancelling an order gives its use back. A code that was used can be switched off but not deleted, so old orders still show where their discount came from.
+
 ## Reusing for another client
 
 Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), set the region variables in `.env.example` (time zone, currency, phone format), then brand it entirely from `/admin`.
