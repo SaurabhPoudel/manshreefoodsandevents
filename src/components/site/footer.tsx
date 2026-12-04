@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Clock, MapPin, Phone } from "lucide-react";
 import { getSettings } from "@/lib/data";
 import { Logo, Pagoda } from "./motifs";
-import { waLink } from "@/lib/format";
+import { telHref, waLink } from "@/lib/format";
 
 export async function Footer() {
   const { brand, contact, hours, social } = await getSettings();
@@ -35,7 +35,7 @@ export async function Footer() {
           {contact.phones.map((p) => (
             <p key={p} className="flex gap-2">
               <Phone className="h-4 w-4 shrink-0 text-brass-300" />
-              <a href={`tel:+977${p}`} className="hover:text-cream-50">
+              <a href={telHref(p)} className="hover:text-cream-50">
                 {p}
               </a>
             </p>

@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, RotateCcw } from "lucide-react";
+import { useCart } from "@/components/cart/cart-context";
 import { retryPayment } from "@/app/(site)/checkout/actions";
 import { npr } from "@/lib/format";
 
@@ -66,6 +67,29 @@ export function PaymentRetry({
           ))}
       </div>
       {error && <p className="mt-3 text-sm text-maroon-700">{error}</p>}
+    </div>
+  );
+}
+
+export type ReorderLine = { id: string; slug: string; name: string; variant: string | null; price: number; qty: number };
+
+/** Puts the same dishes (at today's prices, skipping anything no longer on the menu) back in the cart. */
+export function ReorderButton({ lines, skipped }: { lines: ReorderLine[]; skipped: number }) {
+  const { add, setOpen } = useCart();
+  if (lines.length === 0) return null;
+  return (
+    <div className="mt-6 text-center">
+      <button
+        type="button"
+        className="btn-primary"
+        onClick={() => {
+          for (const { qty, ...line } of lines) add(line, qty);
+          setOpen(true);
+        }}
+      >
+        <RotateCcw className="h-4 w-4" /> Order this again
+      </button>
+      {skipped > 0 && <p className="mt-2 text-xs text-ink-500">{skipped} item(s) from this order are not on the menu right now.</p>}
     </div>
   );
 }

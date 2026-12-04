@@ -1,8 +1,10 @@
 /**
- * Delivery time slots in Nepal time (UTC+05:45, no daylight saving).
+ * Delivery time slots in the business's local time (REGION.utcOffsetMinutes).
  * Shared by the checkout form and the server so both agree on what is valid.
  */
-export const NEPAL_OFFSET_MIN = 345;
+import { REGION } from "./region";
+
+export const NEPAL_OFFSET_MIN = REGION.utcOffsetMinutes;
 
 export type SlotRules = {
   sameDayCutoff: string;
@@ -36,7 +38,7 @@ function label12(min: number) {
 }
 
 export function slotValue(ymd: string, min: number) {
-  return `${ymd}T${pad(Math.floor(min / 60))}:${pad(min % 60)}:00+05:45`;
+  return `${ymd}T${pad(Math.floor(min / 60))}:${pad(min % 60)}:00${REGION.offsetSuffix}`;
 }
 
 export function buildSlots(rules: SlotRules, nowMs: number): Slot[] {

@@ -52,6 +52,7 @@ async function Orders({ searchParams }: { searchParams: Promise<{ f?: string }> 
                 <Badge value={o.status} label={STATUS_LABELS[o.status]} />
                 <Badge value={o.paymentStatus} label={`${o.paymentMethod} ${o.paymentStatus}`} />
               </div>
+              {o.status === "cancelled" && <p className="mt-2 text-xs text-red-800">Reason: {o.cancelReason ?? "No reason recorded"}</p>}
             </Link>
           </li>
         ))}
@@ -89,6 +90,7 @@ async function Orders({ searchParams }: { searchParams: Promise<{ f?: string }> 
                 </td>
                 <td className="px-4 py-3">
                   <Badge value={o.status} label={STATUS_LABELS[o.status]} />
+                  {o.status === "cancelled" && <p className="mt-1 max-w-56 text-xs text-red-800">{o.cancelReason ?? "No reason recorded"}</p>}
                 </td>
               </tr>
             ))}

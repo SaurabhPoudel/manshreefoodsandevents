@@ -3,12 +3,14 @@ import { getMenu, getSettings } from "@/lib/data";
 import { MenuBrowser } from "@/components/site/menu-browser";
 import { JsonLd, breadcrumbJsonLd, menuJsonLd } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Menu: Newari food, festival rotis and party orders",
-  description:
-    "Full Manshree menu with prices: Chicken and Buff Choila, Haluwa Swari, Sel Roti, Khuwa Yomari, festival rotis and party orders by the kg. Order online for delivery in Pokhara.",
-  alternates: { canonical: "/menu" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { brand, contact } = await getSettings();
+  return {
+    title: "Menu",
+    description: `Full ${brand.name} menu with prices, festival specials and party orders. Order online for delivery or pickup in ${contact.city}.`,
+    alternates: { canonical: "/menu" },
+  };
+}
 
 export default async function MenuPage() {
   const [settings, { categories, items }] = await Promise.all([getSettings(), getMenu()]);

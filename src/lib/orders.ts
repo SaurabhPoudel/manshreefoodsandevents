@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { notifyStaff, type OrderSummary } from "@/lib/notify";
+import { countOrderForCustomer } from "@/lib/customers";
 
 export type OrderStatus = (typeof s.orders.$inferSelect)["status"];
 export type OrderRow = typeof s.orders.$inferSelect;
@@ -76,12 +77,16 @@ export function toSummary(order: OrderRow, items: OrderItemRow[]): OrderSummary 
 export async function markPaid(orderId: string, ref: string) {
   const [result] = await db()
     .update(s.orders)
-    .set({ paymentStatus: "paid", paymentRef: ref, status: sql`CASE WHEN ${s.orders.status} = 'new' THEN 'confirmed' ELSE ${s.orders.status} END`, updatedAt: new Date() })
+    // Status stays "new" so the kitchen screen rings for it like any other fresh order.
+    .set({ paymentStatus: "paid", paymentRef: ref, updatedAt: new Date() })
     .where(and(eq(s.orders.id, orderId), sql`${s.orders.paymentStatus} <> 'paid'`));
   if (result.affectedRows > 0) {
     const [order] = await db().select().from(s.orders).where(eq(s.orders.id, orderId));
     const items = await db().select().from(s.orderItems).where(eq(s.orderItems.orderId, orderId));
-    if (order) await notifyStaff("paid", toSummary(order, items));
+    if (order) {
+      await countOrderForCustomer(db(), order, 1);
+      await notifyStaff("paid", toSummary(order, items));
+    }
     return true;
   }
   return false;

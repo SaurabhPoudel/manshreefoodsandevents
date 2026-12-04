@@ -136,6 +136,11 @@ export const orders = mysqlTable(
     paymentMethod: str("payment_method", 16).$type<"cod" | "khalti" | "esewa">().notNull(),
     paymentStatus: str("payment_status", 16).$type<"pending" | "paid" | "failed" | "refunded">().notNull().default("pending"),
     paymentRef: str("payment_ref"),
+    customerId: uuidCol("customer_id"),
+    /** Required when an order is cancelled; shown to the customer and reported in admin. */
+    cancelReason: str("cancel_reason", 255),
+    cancelledAt: ts("cancelled_at"),
+    cancelledBy: str("cancelled_by"),
     status: str("status", 32)
       .$type<"new" | "confirmed" | "preparing" | "out_for_delivery" | "ready" | "delivered" | "cancelled">()
       .notNull()
@@ -211,4 +216,32 @@ export const counters = mysqlTable(
     value: int("value").notNull().default(1000),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.name] })],
+);
+
+/**
+ * One row per customer (by phone) per business, kept up to date on every order.
+ * Marketing consent is explicit and timestamped; exports only include people who opted in.
+ */
+export const customers = mysqlTable(
+  "customers",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    phone: str("phone", 32).notNull(),
+    name: str("name").notNull(),
+    email: str("email"),
+    marketingOptIn: boolean("marketing_opt_in").notNull().default(false),
+    optInAt: ts("opt_in_at"),
+    optOutAt: ts("opt_out_at"),
+    orderCount: int("order_count").notNull().default(0),
+    totalSpent: int("total_spent").notNull().default(0),
+    firstOrderAt: ts("first_order_at"),
+    lastOrderAt: ts("last_order_at"),
+    lastAddress: text("last_address"),
+    /** Private staff notes, e.g. "prefers less spicy". */
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("customers_tenant_phone").on(t.tenantId, t.phone), index("customers_tenant_last").on(t.tenantId, t.lastOrderAt)],
 );

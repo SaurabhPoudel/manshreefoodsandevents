@@ -67,6 +67,17 @@ export const settingsSchema = z.object({
       khaltiEnabled: z.boolean().default(true),
       esewaEnabled: z.boolean().default(true),
       notice: z.string().default(""),
+      /** Reasons staff pick from when cancelling an order (they can also type their own). */
+      cancelReasons: z
+        .array(z.string())
+        .default([
+          "Item sold out",
+          "Kitchen too busy for this time",
+          "Outside our delivery area",
+          "Could not reach the customer",
+          "Customer asked to cancel",
+          "Payment not completed",
+        ]),
     })
     .prefault({}),
   home: z

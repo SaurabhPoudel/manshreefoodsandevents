@@ -1,6 +1,7 @@
 import type { SiteSettings } from "@/lib/settings-schema";
 import type { Category, Dish, Faq, Testimonial } from "@/lib/types";
 import { siteUrl } from "@/lib/format";
+import { REGION } from "@/lib/region";
 
 type Json = Record<string, unknown>;
 
@@ -31,11 +32,11 @@ export function restaurantJsonLd(s: SiteSettings, opts: { testimonials?: Testimo
     url: siteUrl("/"),
     logo: s.brand.logoUrl ? (s.brand.logoUrl.startsWith("http") ? s.brand.logoUrl : siteUrl(s.brand.logoUrl)) : siteUrl("/brand/logo.png"),
     image: s.home.heroImage || siteUrl("/opengraph-image"),
-    telephone: s.contact.phones.map((p) => `+977-${p}`),
+    telephone: s.contact.phones.map((p) => `+${REGION.phoneCountryCode}-${p}`),
     email: s.contact.email || undefined,
     servesCuisine: ["Newari", "Nepali"],
-    priceRange: "Rs 40 - Rs 2,000",
-    currenciesAccepted: "NPR",
+    priceRange: "$$", // budget-to-moderate, currency-neutral
+    currenciesAccepted: REGION.currencyCode,
     paymentAccepted: "Cash, Khalti, eSewa",
     hasMenu: siteUrl("/menu"),
     acceptsReservations: false,
@@ -82,7 +83,7 @@ function dishOffer(d: Dish) {
   return {
     "@type": "Offer",
     price: d.price,
-    priceCurrency: "NPR",
+    priceCurrency: REGION.currencyCode,
     availability: d.isAvailable ? "https://schema.org/InStock" : "https://schema.org/PreOrder",
   };
 }

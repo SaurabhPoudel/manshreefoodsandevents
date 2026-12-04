@@ -10,7 +10,9 @@ import { newToken, nextOrderNumber, toSummary, type OrderRow } from "@/lib/order
 import { notifyStaff } from "@/lib/notify";
 import { khaltiConfigured, khaltiInitiate } from "@/lib/payments/khalti";
 import { esewaConfigured } from "@/lib/payments/esewa";
-import { siteUrl } from "@/lib/format";
+import { npr, siteUrl } from "@/lib/format";
+import { REGION } from "@/lib/region";
+import { countOrderForCustomer, upsertCustomer } from "@/lib/customers";
 
 export const checkoutSchema = z
   .object({
@@ -18,8 +20,8 @@ export const checkoutSchema = z
     phone: z
       .string()
       .trim()
-      .transform((v) => v.replace(/[\s-]/g, "").replace(/^\+?977/, ""))
-      .pipe(z.string().regex(/^9\d{9}$/, "Enter a 10-digit Nepali mobile number")),
+      .transform((v) => v.replace(/[\s-]/g, "").replace(new RegExp(`^\\+?${REGION.phoneCountryCode}`), ""))
+      .pipe(z.string().regex(new RegExp(REGION.phonePattern), REGION.phoneHint)),
     email: z.union([z.literal(""), z.email("Enter a valid email")]).optional(),
     fulfilment: z.enum(["delivery", "pickup"]),
     zoneId: z.string().optional(),
@@ -27,6 +29,7 @@ export const checkoutSchema = z
     slot: z.string().min(1, "Choose a time"),
     notes: z.string().trim().max(500).optional(),
     paymentMethod: z.enum(["cod", "khalti", "esewa"]),
+    marketingOptIn: z.boolean().optional().default(false),
     lines: z
       .array(z.object({ id: z.string(), variant: z.string().nullable(), qty: z.number().int().min(1).max(99) }))
       .min(1, "Your order is empty")
@@ -91,17 +94,24 @@ export async function placeOrder(raw: CheckoutInput, nowMs: number): Promise<Che
   if (input.fulfilment === "delivery") {
     const zone = zones.find((z) => z.id === input.zoneId);
     if (!zone) return { ok: false, error: "Choose your delivery area.", fieldErrors: { zoneId: "Choose your delivery area" } };
-    if (subtotal < zone.minOrder) return { ok: false, error: `The minimum order for ${zone.name} is Rs ${zone.minOrder}.` };
+    if (subtotal < zone.minOrder) return { ok: false, error: `The minimum order for ${zone.name} is ${npr(zone.minOrder)}.` };
     deliveryFee = zone.fee;
     zoneName = zone.name;
   }
-  if (subtotal < ordering.minOrder) return { ok: false, error: `The minimum order is Rs ${ordering.minOrder}.` };
+  if (subtotal < ordering.minOrder) return { ok: false, error: `The minimum order is ${npr(ordering.minOrder)}.` };
   const total = subtotal + deliveryFee;
 
   const number = await nextOrderNumber(tenantId);
   const trackingToken = newToken();
   const order = await db().transaction(async (tx) => {
     const orderId = randomUUID();
+    const customerId = await upsertCustomer(tx, tenantId, {
+      phone: input.phone,
+      name: input.name,
+      email: input.email || null,
+      address: input.fulfilment === "delivery" ? (input.address ?? null) : null,
+      marketingOptIn: input.marketingOptIn,
+    });
     await tx
       .insert(s.orders)
       .values({
@@ -122,9 +132,12 @@ export async function placeOrder(raw: CheckoutInput, nowMs: number): Promise<Che
         deliveryFee,
         total,
         paymentMethod: input.paymentMethod,
+        customerId,
       });
     const [o] = await tx.select().from(s.orders).where(eq(s.orders.id, orderId));
     await tx.insert(s.orderItems).values(lines.map((l) => ({ ...l, orderId: o.id })));
+    // Cash orders count straight away; online orders count once payment succeeds (see markPaid).
+    if (input.paymentMethod === "cod") await countOrderForCustomer(tx, o, 1);
     return o;
   });
 
@@ -149,7 +162,7 @@ export async function startPayment(order: OrderRow): Promise<CheckoutResult> {
       const { pidx, paymentUrl } = await khaltiInitiate({
         amountRupees: order.total,
         orderId: order.id,
-        orderName: `Manshree order ${order.number}`,
+        orderName: `${(await getSettings()).brand.shortName} order ${order.number}`,
         returnUrl: siteUrl("/api/payments/khalti/return"),
         websiteUrl: siteUrl("/"),
         customer: { name: order.customerName, phone: order.phone, email: order.email },

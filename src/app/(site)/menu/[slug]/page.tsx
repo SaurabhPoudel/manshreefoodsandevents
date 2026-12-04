@@ -19,10 +19,11 @@ export async function generateMetadata({ params }: PageProps<"/menu/[slug]">): P
   const found = await getDish(slug);
   if (!found) return { title: "Dish not found" };
   const { dish } = found;
-  const title = `${dish.name}${dish.nameNe ? ` (${dish.nameNe})` : ""}, order online in Pokhara`;
+  const settings = await getSettings();
+  const title = `${dish.name}${dish.nameNe ? ` (${dish.nameNe})` : ""}, order online in ${settings.contact.city}`;
   return {
     title,
-    description: `${dish.description} ${npr(dish.price)} per ${dish.unit}. Delivered across Pokhara by Manshree Foods & Events.`,
+    description: `${dish.description} ${npr(dish.price)} per ${dish.unit}. Delivered across ${settings.contact.city} by ${settings.brand.name}.`,
     alternates: { canonical: `/menu/${dish.slug}` },
     openGraph: { title, description: dish.description, images: dish.imageUrl ? [dish.imageUrl] : undefined },
   };

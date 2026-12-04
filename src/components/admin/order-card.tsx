@@ -2,13 +2,13 @@ import Link from "next/link";
 import { MapPin, Phone } from "lucide-react";
 import { Badge } from "./ui";
 import { OrderActions } from "./order-actions";
-import { formatDateTime, npr } from "@/lib/format";
+import { formatDateTime, npr, telHref } from "@/lib/format";
 import { STATUS_LABELS } from "@/lib/orders";
 import type { listOrders } from "@/lib/admin-data";
 
 type Order = Awaited<ReturnType<typeof listOrders>>[number];
 
-export function OrderCard({ order }: { order: Order }) {
+export function OrderCard({ order, reasons }: { order: Order; reasons: string[] }) {
   return (
     <article className="rounded-2xl bg-white p-5 shadow-soft ring-1 ring-maroon-900/5">
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -38,7 +38,7 @@ export function OrderCard({ order }: { order: Order }) {
       <div className="mt-3 space-y-1 text-sm text-ink-700">
         <p className="flex items-center gap-2">
           <Phone className="h-4 w-4 text-brass-500" /> {order.customerName} ·{" "}
-          <a href={`tel:+977${order.phone}`} className="font-semibold text-maroon-700">
+          <a href={telHref(order.phone)} className="font-semibold text-maroon-700">
             {order.phone}
           </a>
         </p>
@@ -50,7 +50,7 @@ export function OrderCard({ order }: { order: Order }) {
       </div>
       <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-cream-200 pt-4">
         <span className="font-display text-xl font-semibold">{npr(order.total)}</span>
-        <OrderActions id={order.id} status={order.status} fulfilment={order.fulfilment} />
+        <OrderActions id={order.id} number={order.number} status={order.status} fulfilment={order.fulfilment} reasons={reasons} />
       </footer>
     </article>
   );

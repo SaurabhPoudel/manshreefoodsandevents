@@ -44,6 +44,11 @@ export function SettingsForm({ s, payments }: { s: SiteSettings; payments: { kha
             <Field label="Notice on home page" hint="e.g. Tihar orders close on Friday">
               <input name="ordering.notice" defaultValue={s.ordering.notice} className="input" />
             </Field>
+            <div className="sm:col-span-2">
+              <Field label="Cancel reasons" hint="One per line. Staff pick one (or type their own) when cancelling; customers see it.">
+                <textarea name="ordering.cancelReasons" rows={4} defaultValue={s.ordering.cancelReasons.join("\n")} className="input" />
+              </Field>
+            </div>
           </div>
         </Panel>
 

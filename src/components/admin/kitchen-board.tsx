@@ -6,6 +6,9 @@ import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from
 import { ArrowLeft, Bell, BellOff, Bike, Loader2, Maximize, Store, WifiOff } from "lucide-react";
 import { setOrderStatus } from "@/app/admin/actions";
 import type { OrderStatus } from "@/lib/orders";
+import { REGION } from "@/lib/region";
+import { npr } from "@/lib/format";
+import { CancelOrderButton } from "./cancel-order";
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener("online", cb);
@@ -36,7 +39,7 @@ export type KitchenOrder = {
 
 const REFRESH_SECONDS = 10;
 const ALARM_EVERY_MS = 5000;
-const TZ = "Asia/Kathmandu";
+const TZ = REGION.timeZone;
 
 const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: TZ });
 function whenLabel(iso: string | null) {
@@ -85,7 +88,7 @@ function ring(ctx: AudioContext) {
   });
 }
 
-export function KitchenBoard({ orders, canLeave }: { orders: KitchenOrder[]; canLeave: boolean }) {
+export function KitchenBoard({ orders, canLeave, reasons }: { orders: KitchenOrder[]; canLeave: boolean; reasons: string[] }) {
   const router = useRouter();
   const [started, setStarted] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -234,17 +237,17 @@ export function KitchenBoard({ orders, canLeave }: { orders: KitchenOrder[]; can
       <main className="grid gap-5 p-4 sm:p-6 lg:grid-cols-3">
         <Column title="New orders" count={fresh.length} tone="new" empty="No new orders. This screen rings when one arrives.">
           {fresh.map((o) => (
-            <Ticket key={o.id} order={o} />
+            <Ticket key={o.id} order={o} reasons={reasons} />
           ))}
         </Column>
         <Column title="Cooking" count={cooking.length} tone="cooking" empty="Nothing cooking right now.">
           {cooking.map((o) => (
-            <Ticket key={o.id} order={o} />
+            <Ticket key={o.id} order={o} reasons={reasons} />
           ))}
         </Column>
         <Column title="Ready / on the way" count={outgoing.length} tone="out" empty="Nothing waiting to go out.">
           {outgoing.map((o) => (
-            <Ticket key={o.id} order={o} />
+            <Ticket key={o.id} order={o} reasons={reasons} />
           ))}
         </Column>
       </main>
@@ -277,7 +280,7 @@ function Column({
   );
 }
 
-function Ticket({ order: o }: { order: KitchenOrder }) {
+function Ticket({ order: o, reasons }: { order: KitchenOrder; reasons: string[] }) {
   const [pending, start] = useTransition();
   const step = nextStep(o);
   const isNew = o.status === "new";
@@ -323,7 +326,7 @@ function Ticket({ order: o }: { order: KitchenOrder }) {
         </p>
       )}
       <p className="mt-1 text-sm text-ink-500">
-        Rs {o.total.toLocaleString("en-IN")} · {o.paymentMethod === "cod" ? "Collect cash" : "Paid online"}
+        {npr(o.total)} · {o.paymentMethod === "cod" ? "Collect cash" : "Paid online"}
       </p>
 
       {step && (
@@ -338,6 +341,14 @@ function Ticket({ order: o }: { order: KitchenOrder }) {
           {pending && <Loader2 className="h-5 w-5 animate-spin" />} {step.label}
         </button>
       )}
+      <div className="mt-2 text-center">
+        <CancelOrderButton
+          id={o.id}
+          number={o.number}
+          reasons={reasons}
+          className="rounded-lg px-4 py-2 text-sm font-semibold text-ink-500 underline-offset-2 hover:underline"
+        />
+      </div>
     </article>
   );
 }
