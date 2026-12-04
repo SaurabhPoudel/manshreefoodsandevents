@@ -9,7 +9,9 @@ import { Badge, Loading, PageTitle, Panel } from "@/components/admin/ui";
 import { formatDateTime, npr, waLink } from "@/lib/format";
 import { REGION } from "@/lib/region";
 import { STATUS_LABELS } from "@/lib/orders";
-import { saveCustomerNotes, unsubscribeCustomer } from "@/app/admin/actions";
+import { adjustCustomerPoints, saveCustomerNotes, unsubscribeCustomer } from "@/app/admin/actions";
+import { getSettings } from "@/lib/data";
+import { pointsHistory } from "@/lib/loyalty";
 
 async function Customer({ params }: { params: Promise<{ id: string }> }) {
   await connection();
@@ -27,6 +29,7 @@ async function Customer({ params }: { params: Promise<{ id: string }> }) {
     .orderBy(desc(s.orders.createdAt))
     .limit(100);
   const avg = c.orderCount ? Math.round(c.totalSpent / c.orderCount) : 0;
+  const [{ loyalty }, history] = await Promise.all([getSettings(), pointsHistory(c.id, 20)]);
 
   return (
     <>
@@ -103,6 +106,33 @@ async function Customer({ params }: { params: Promise<{ id: string }> }) {
               </p>
             )}
           </Panel>
+          {(loyalty.enabled || c.points > 0 || history.length > 0) && (
+            <Panel title="Loyalty points">
+              <p className="font-display text-3xl font-semibold text-maroon-800">{c.points}</p>
+              <p className="text-sm text-ink-500">Worth {npr(Math.floor(c.points * loyalty.pointValue))} at the counter</p>
+              {history.length > 0 && (
+                <ul className="mt-3 space-y-1 border-t border-cream-200 pt-3 text-sm">
+                  {history.map((h) => (
+                    <li key={h.id} className="flex justify-between gap-3">
+                      <span className="min-w-0 truncate text-ink-500" title={h.note ?? ""}>
+                        {formatDateTime(h.createdAt)} · {h.kind === "earn" ? "Earned" : h.kind === "redeem" ? (h.points < 0 ? "Spent" : "Given back") : "Adjusted"}
+                        {h.note ? ` · ${h.note}` : ""}
+                      </span>
+                      <span className={`shrink-0 font-semibold tabular-nums ${h.points < 0 ? "text-maroon-700" : "text-leaf-600"}`}>
+                        {h.points > 0 ? "+" : ""}
+                        {h.points}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form action={adjustCustomerPoints.bind(null, c.id)} className="mt-4 grid grid-cols-[90px_1fr] gap-2">
+                <input name="points" type="number" required placeholder="+50" aria-label="Points to add or remove" className="input py-2" />
+                <input name="note" required minLength={2} maxLength={180} placeholder="Reason" aria-label="Reason" className="input py-2" />
+                <button className="btn-ghost col-span-2 py-2">Add or remove points</button>
+              </form>
+            </Panel>
+          )}
           <Panel title="Staff notes">
             <form action={saveCustomerNotes.bind(null, c.id)}>
               <textarea name="notes" rows={4} defaultValue={c.notes ?? ""} placeholder="e.g. prefers less spicy, gate code 12" className="input" />

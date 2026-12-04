@@ -20,7 +20,8 @@ import {
   Utensils,
   X,
 } from "lucide-react";
-import { placeCounterOrder, payCounterBill, previewCounterCoupon, type CounterResult } from "@/app/admin/pos/actions";
+import { lookupLoyalty, placeCounterOrder, payCounterBill, previewCounterCoupon, type CounterResult } from "@/app/admin/pos/actions";
+import { redeemable, type LoyaltyRules } from "@/lib/loyalty-math";
 import { afterCounterSale, printKitchenTicket, printReceipt } from "@/lib/printing/jobs";
 import { npr, waLink } from "@/lib/format";
 import { cashSuggestions } from "@/lib/order-labels";
@@ -53,6 +54,7 @@ export function PosScreen({
   brandName,
   staffName,
   canManage,
+  loyalty,
 }: {
   categories: Category[];
   items: Dish[];
@@ -61,6 +63,7 @@ export function PosScreen({
   brandName: string;
   staffName: string;
   canManage: boolean;
+  loyalty: LoyaltyRules;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -95,7 +98,26 @@ export function PosScreen({
   const [checkingCode, startCheckingCode] = useTransition();
   const couponOff = coupon ? Math.min(coupon.discount, subtotal) : 0;
   const safeDiscount = Math.min(Math.max(0, discount), subtotal - couponOff);
-  const total = subtotal - couponOff - safeDiscount;
+  const [member, setMember] = useState<{ phone: string; name: string; points: number } | null>(null);
+  const [usePoints, setUsePoints] = useState(false);
+  const knownMember = member && member.phone === phone ? member : null;
+  const redeem = knownMember ? redeemable(loyalty, knownMember.points, subtotal - couponOff - safeDiscount) : { points: 0, value: 0 };
+  const pointsOff = usePoints ? redeem.value : 0;
+  const total = subtotal - couponOff - safeDiscount - pointsOff;
+
+  // Look up the customer's points once a full mobile number is typed.
+  useEffect(() => {
+    if (!loyalty.enabled || !new RegExp(REGION.phonePattern).test(phone)) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const r = await lookupLoyalty(phone).catch(() => null);
+      if (live && r) setMember({ phone, name: r.name, points: r.points });
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [phone, loyalty.enabled]);
 
   function applyCode(code: string) {
     setCouponError(null);
@@ -152,6 +174,8 @@ export function PosScreen({
     setCoupon(null);
     setCodeInput("");
     setCouponError(null);
+    setUsePoints(false);
+    setMember(null);
     setShowCustomer(false);
     setCartOpen(false);
   }
@@ -167,6 +191,7 @@ export function PosScreen({
         notes,
         discount: safeDiscount,
         couponCode: coupon?.code,
+        redeemPoints: usePoints ? redeem.points : 0,
         lines: lines.map((l) => ({ id: l.id, variant: l.variant, qty: l.qty })),
         payment,
       });
@@ -400,6 +425,22 @@ export function PosScreen({
                   aria-label="Customer mobile"
                 />
                 <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="Kitchen note, e.g. less spicy" className="input sm:col-span-2 lg:col-span-1" aria-label="Kitchen note" />
+                {loyalty.enabled && knownMember && (
+                  <div className="rounded-xl bg-brass-100/60 px-3 py-2 text-sm text-ink-700 sm:col-span-2 lg:col-span-1">
+                    <p>
+                      {knownMember.name ? <strong>{knownMember.name}</strong> : "New customer"} · {knownMember.points} points
+                      {knownMember.points > 0 ? ` (worth ${npr(Math.floor(knownMember.points * loyalty.pointValue))})` : ""}
+                    </p>
+                    {redeem.points > 0 ? (
+                      <label className="mt-1 flex cursor-pointer items-center gap-2 font-semibold text-maroon-700">
+                        <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} className="h-4 w-4 accent-maroon-600" />
+                        Use {redeem.points} points (-{npr(redeem.value)})
+                      </label>
+                    ) : (
+                      knownMember.points > 0 && <p className="text-xs text-ink-500">Points can be spent from {loyalty.minRedeem}.</p>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               <button type="button" onClick={() => setShowCustomer(true)} className="text-sm font-semibold text-maroon-600 hover:underline">
@@ -460,6 +501,12 @@ export function PosScreen({
                 </div>
               )}
               {couponError && <p className="text-right text-xs text-red-700">{couponError}</p>}
+              {pointsOff > 0 && (
+                <div className="flex justify-between text-leaf-600">
+                  <span>Points ({redeem.points})</span>
+                  <span className="tabular-nums">-{npr(pointsOff)}</span>
+                </div>
+              )}
               <div className="flex justify-between pt-1 font-display text-2xl font-semibold text-maroon-800">
                 <span>Total</span>
                 <span className="tabular-nums">{npr(total)}</span>

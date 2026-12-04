@@ -110,6 +110,29 @@ export function SettingsForm({ s, payments }: { s: SiteSettings; payments: { kha
           </div>
         </Panel>
 
+        <Panel title="Loyalty points">
+          <div className="space-y-3">
+            <Toggle name="loyalty.enabled" label="Give customers points on every order (by phone number)" defaultChecked={s.loyalty.enabled} />
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <Field label="Points per 100 spent" hint="5 means a Rs 1,000 order earns 50 points">
+              <input name="loyalty.pointsPer100" type="number" min={0} max={100} step="0.5" defaultValue={s.loyalty.pointsPer100} className="input" />
+            </Field>
+            <Field label="Value of 1 point" hint="In rupees when spent">
+              <input name="loyalty.pointValue" type="number" min={0.01} max={100} step="0.01" defaultValue={s.loyalty.pointValue} className="input" />
+            </Field>
+            <Field label="Points needed before spending">
+              <input name="loyalty.minRedeem" type="number" min={0} defaultValue={s.loyalty.minRedeem} className="input" />
+            </Field>
+            <Field label="Most of a bill points can pay (%)">
+              <input name="loyalty.maxRedeemPercent" type="number" min={1} max={100} defaultValue={s.loyalty.maxRedeemPercent} className="input" />
+            </Field>
+          </div>
+          <p className="mt-3 text-xs text-ink-500">
+            Points are earned when an order is paid (cash on delivery: when placed) and taken back if it is cancelled. Customers spend them at the counter, where staff can see who they are.
+          </p>
+        </Panel>
+
         <Panel title="Contact & hours">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Phone numbers" hint="Comma separated">

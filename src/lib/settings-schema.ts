@@ -106,6 +106,20 @@ export const settingsSchema = z.object({
       qrCodes: z.array(z.object({ label: z.string(), imageUrl: z.string() })).default([]),
     })
     .prefault({}),
+  /** Points for repeat customers, by phone number. Earned on completed sales, spent at the counter. */
+  loyalty: z
+    .object({
+      enabled: z.boolean().default(false),
+      /** Points earned for every 100 spent on food (delivery fees don't earn). 5 means 5 points per Rs 100. */
+      pointsPer100: z.number().min(0).max(100).default(5),
+      /** What one point is worth when spent, in currency units. */
+      pointValue: z.number().min(0.01).max(100).default(1),
+      /** Smallest balance a customer can spend. */
+      minRedeem: z.number().int().min(0).default(100),
+      /** Most of a bill that points can pay for, in percent. */
+      maxRedeemPercent: z.number().int().min(1).max(100).default(50),
+    })
+    .prefault({}),
   /** Owner-only finance: how purchases and running costs are grouped. */
   finance: z
     .object({

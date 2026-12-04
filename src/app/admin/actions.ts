@@ -15,6 +15,7 @@ import type { OrderStatus } from "@/lib/orders";
 import { notifyStaff, sendTelegram, telegramConfigured } from "@/lib/notify";
 import { countOrderForCustomer } from "@/lib/customers";
 import { releaseCoupon } from "@/lib/coupons";
+import { adjustPoints, refundSpentPoints } from "@/lib/loyalty";
 import { assignBillNumber, toSummary } from "@/lib/orders";
 import { after } from "next/server";
 import { clientIp, hit, reset } from "@/lib/security/rate-limit";
@@ -97,7 +98,10 @@ export async function cancelOrder(orderId: string, reason: string): Promise<Form
   if (result.affectedRows > 0 && (order.paymentMethod === "cod" || order.paymentStatus === "paid")) {
     await countOrderForCustomer(db(), order, -1);
   }
-  if (result.affectedRows > 0) await releaseCoupon(user.tenantId, order.couponCode);
+  if (result.affectedRows > 0) {
+    await releaseCoupon(user.tenantId, order.couponCode);
+    await refundSpentPoints(db(), order);
+  }
   const items = await db().select().from(s.orderItems).where(eq(s.orderItems.orderId, orderId));
   after(() => notifyStaff("cancelled", { ...toSummary(order, items), cancelReason: why, cancelledBy: user.name }));
   refresh();
@@ -438,6 +442,13 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
       billPrefix: str(form, "billing.billPrefix").replace(/[^\w-]/g, "").slice(0, 12),
       receiptFooter: str(form, "billing.receiptFooter").slice(0, 200),
     },
+    loyalty: {
+      enabled: bool(form, "loyalty.enabled"),
+      pointsPer100: Math.min(100, Math.max(0, Number(str(form, "loyalty.pointsPer100")) || 0)),
+      pointValue: Math.min(100, Math.max(0.01, Number(str(form, "loyalty.pointValue")) || current.loyalty.pointValue)),
+      minRedeem: Math.max(0, Math.round(Number(str(form, "loyalty.minRedeem")) || 0)),
+      maxRedeemPercent: Math.min(100, Math.max(1, Math.round(Number(str(form, "loyalty.maxRedeemPercent")) || current.loyalty.maxRedeemPercent))),
+    },
     finance: {
       expenseCategories: (() => {
         const list = String(form.get("finance.expenseCategories") ?? "")
@@ -561,6 +572,21 @@ export async function saveCustomerNotes(customerId: string, form: FormData): Pro
     .update(s.customers)
     .set({ notes: str(form, "notes").slice(0, 2000) || null, updatedAt: new Date() })
     .where(and(eq(s.customers.id, customerId), eq(s.customers.tenantId, user.tenantId)));
+  refresh();
+}
+
+/** Manager adds or removes points by hand (e.g. a goodwill gesture), with a reason kept in the history. */
+export async function adjustCustomerPoints(customerId: string, form: FormData): Promise<void> {
+  const user = await requireAdmin(MANAGERS);
+  const points = Math.round(Number(str(form, "points")));
+  const note = str(form, "note").slice(0, 180);
+  if (!Number.isFinite(points) || points === 0 || Math.abs(points) > 1_000_000 || note.length < 2) return;
+  const [c] = await db()
+    .select({ id: s.customers.id })
+    .from(s.customers)
+    .where(and(eq(s.customers.id, customerId), eq(s.customers.tenantId, user.tenantId)));
+  if (!c) return;
+  await adjustPoints(user.tenantId, c.id, points, note, user.name);
   refresh();
 }
 

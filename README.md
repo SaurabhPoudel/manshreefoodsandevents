@@ -168,6 +168,26 @@ Codes marked **Show on the checkout page** appear as tappable offers at checkout
 
 Cancelling an order gives its use back. A code that was used can be switched off but not deleted, so old orders still show where their discount came from.
 
+## Loyalty points
+
+Switch on in **Site settings → Loyalty points** and set:
+- points per 100 spent,
+- what a point is worth,
+- the minimum balance needed to spend,
+- and the most of a bill that points can pay.
+
+**Earning:**
+- Customers earn on food spend, by mobile number.
+- Points are added when an order is paid. Cash-on-delivery orders earn when placed.
+- Points are taken back if the order is cancelled.
+- The order page tells the customer how many points they earned.
+
+**Spending:**
+- Customers spend points **at the counter**: type their mobile number, and the counter shows their balance and a "Use points" box.
+- Online spending is left out on purpose until customers can log in with an OTP. Without one, anyone who knows a phone number could spend someone else's points.
+
+**Admin:** each customer's page shows their balance and history, and managers can add or remove points with a reason.
+
 ## Reusing for another client
 
 Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), set the region variables in `.env.example` (time zone, currency, phone format), then brand it entirely from `/admin`.
