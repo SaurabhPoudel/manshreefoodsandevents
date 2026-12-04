@@ -18,6 +18,8 @@ export type SeedItem = {
   isBestseller?: boolean;
   isAvailable?: boolean;
   isFestival?: boolean;
+  /** Starter photo under /public; owners replace it by uploading their own. */
+  image?: string;
 };
 
 export const seedCategories: SeedCategory[] = [
@@ -51,6 +53,7 @@ export const seedCategories: SeedCategory[] = [
 export const seedItems: SeedItem[] = [
   {
     slug: "samaybaji",
+    image: "/dishes/samaybaji.webp",
     category: "newari-specials",
     name: "Samaybaji",
     nameNe: "समयबजी",
@@ -64,6 +67,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "bara",
+    image: "/dishes/bara.webp",
     category: "newari-specials",
     name: "Bara",
     nameNe: "बारा",
@@ -80,6 +84,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "chatamari",
+    image: "/dishes/chatamari.webp",
     category: "newari-specials",
     name: "Chatamari",
     nameNe: "चटामरी",
@@ -95,6 +100,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "yomari",
+    image: "/dishes/yomari.webp",
     category: "newari-specials",
     name: "Yomari",
     nameNe: "योमरी",
@@ -112,6 +118,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "choila",
+    image: "/dishes/choila.webp",
     category: "newari-specials",
     name: "Buff / Chicken Choila",
     nameNe: "छोयला",
@@ -140,6 +147,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "sel-roti",
+    image: "/dishes/sel-roti.webp",
     category: "breakfast-sweets",
     name: "Sel Roti",
     nameNe: "सेल रोटी",
@@ -156,6 +164,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "haluwa-swari",
+    image: "/dishes/haluwa-swari.webp",
     category: "breakfast-sweets",
     name: "Haluwa & Swaari",
     nameNe: "हलुवा सोरी",
@@ -179,6 +188,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "gwaramari",
+    image: "/dishes/gwaramari.webp",
     category: "breakfast-sweets",
     name: "Gwaramari",
     nameNe: "ग्वारामरी",
@@ -212,6 +222,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "momo",
+    image: "/dishes/momo.webp",
     category: "momo-snacks",
     name: "Mo:Mo",
     nameNe: "मःम",
@@ -229,6 +240,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "chowmein",
+    image: "/dishes/chowmein.webp",
     category: "momo-snacks",
     name: "Chowmein",
     nameNe: "चाउमिन",
@@ -245,6 +257,7 @@ export const seedItems: SeedItem[] = [
   },
   {
     slug: "shaphaley",
+    image: "/dishes/shaphaley.webp",
     category: "momo-snacks",
     name: "Shaphaley",
     nameNe: "शफाले",
@@ -318,8 +331,11 @@ export const retiredSeedSlugs = {
   categories: ["rice-sets", "festival-rotis"],
 };
 
-/** Bump when the starter menu changes, so existing installs pick it up once. */
-export const SEED_MENU_VERSION = 2;
+/**
+ * Starter menu versions. 2: the printed menu (dishes, prices, options).
+ * 3: starter photos, added only to dishes that have no photo yet.
+ */
+export const SEED_MENU_VERSION = 3;
 
 export const seedZones = [
   { name: "Lakeside", fee: 100, minOrder: 300 },

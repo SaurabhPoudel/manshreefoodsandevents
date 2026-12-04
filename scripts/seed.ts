@@ -86,7 +86,9 @@ async function main() {
     .from(s.counters)
     .where(and(eq(s.counters.tenantId, tenantId), eq(s.counters.name, versionKey)));
   const existingCats = await db.select().from(s.categories).where(eq(s.categories.tenantId, tenantId));
-  if (existingCats.length === 0 || (version?.value ?? 1) < SEED_MENU_VERSION) {
+  const fresh = existingCats.length === 0;
+  const menuVersion = version?.value ?? 1;
+  if (fresh || menuVersion < 2) {
     for (const [i, c] of seedCategories.entries()) {
       await db
         .insert(s.categories)
@@ -114,7 +116,7 @@ async function main() {
       };
       await db
         .insert(s.menuItems)
-        .values({ ...row, tenantId, slug: it.slug })
+        .values({ ...row, tenantId, slug: it.slug, imageUrl: it.image ?? null })
         .onDuplicateKeyUpdate({ set: { ...row, updatedAt: new Date() } });
     }
     // Retired starter dishes: delete the untouched ones, hide any the owner gave a photo.
@@ -127,11 +129,24 @@ async function main() {
       const [left] = await db.select({ id: s.menuItems.id }).from(s.menuItems).where(eq(s.menuItems.categoryId, id)).limit(1);
       if (!left) await db.delete(s.categories).where(eq(s.categories.id, id));
     }
+    console.log(`Starter menu loaded: ${seedCategories.length} categories, ${seedItems.length} dishes`);
+  }
+  if (fresh || menuVersion < 3) {
+    // Starter photos go only on dishes without a photo, so the owner's uploads always win.
+    for (const it of seedItems) {
+      if (!it.image) continue;
+      await db
+        .update(s.menuItems)
+        .set({ imageUrl: it.image })
+        .where(and(eq(s.menuItems.tenantId, tenantId), eq(s.menuItems.slug, it.slug), isNull(s.menuItems.imageUrl)));
+    }
+  }
+  if (menuVersion < SEED_MENU_VERSION) {
     await db
       .insert(s.counters)
       .values({ tenantId, name: versionKey, value: SEED_MENU_VERSION })
       .onDuplicateKeyUpdate({ set: { value: SEED_MENU_VERSION } });
-    console.log(`Starter menu at version ${SEED_MENU_VERSION}: ${seedCategories.length} categories, ${seedItems.length} dishes`);
+    console.log(`Starter menu at version ${SEED_MENU_VERSION}`);
   }
 
   const zones = await db.select().from(s.deliveryZones).where(eq(s.deliveryZones.tenantId, tenantId));
