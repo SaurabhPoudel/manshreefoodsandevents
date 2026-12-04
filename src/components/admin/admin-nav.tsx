@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calculator, ChefHat, ClipboardList, Contact, ExternalLink, FolderTree, LayoutDashboard, MapPinned, MessageSquareQuote, Settings, UtensilsCrossed, Users, Wallet } from "lucide-react";
+import { Calculator, ChefHat, ClipboardList, Contact, ExternalLink, FolderTree, Printer, LayoutDashboard, MapPinned, MessageSquareQuote, Settings, UtensilsCrossed, Users, Wallet } from "lucide-react";
 
 type Role = "owner" | "manager" | "cashier" | "kitchen";
 const MANAGERS: Role[] = ["owner", "manager"];
@@ -20,6 +20,7 @@ const items: { href: string; label: string; icon: typeof Wallet; roles?: Role[] 
   { href: "/admin/zones", label: "Delivery areas", icon: MapPinned, roles: MANAGERS },
   { href: "/admin/content", label: "Reviews & FAQ", icon: MessageSquareQuote, roles: MANAGERS },
   { href: "/admin/settings", label: "Site settings", icon: Settings, roles: MANAGERS },
+  { href: "/admin/printer", label: "Printer", icon: Printer },
   { href: "/admin/team", label: "Team", icon: Users },
 ];
 
