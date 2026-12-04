@@ -10,7 +10,7 @@ import { getTenantId } from "@/lib/data";
 export const SESSION_COOKIE = "ms_admin";
 const MAX_AGE = 60 * 60 * 24 * 14; // 14 days
 
-export type Role = "owner" | "manager" | "kitchen";
+export type Role = "owner" | "manager" | "cashier" | "kitchen";
 export type AdminUser = { id: string; tenantId: string; name: string; email: string; role: Role };
 
 function key() {
@@ -63,7 +63,7 @@ export async function getAdmin(): Promise<AdminUser | null> {
 }
 
 /** Use at the top of every admin page and admin server action. */
-export async function requireAdmin(roles: Role[] = ["owner", "manager", "kitchen"]): Promise<AdminUser> {
+export async function requireAdmin(roles: Role[] = ["owner", "manager", "cashier", "kitchen"]): Promise<AdminUser> {
   const user = await getAdmin();
   if (!user) redirect("/admin/login");
   if (!roles.includes(user.role)) redirect("/admin?denied=1");
@@ -71,3 +71,5 @@ export async function requireAdmin(roles: Role[] = ["owner", "manager", "kitchen
 }
 
 export const MANAGERS: Role[] = ["owner", "manager"];
+/** Who can take orders and payments at the counter. */
+export const COUNTER: Role[] = ["owner", "manager", "cashier"];

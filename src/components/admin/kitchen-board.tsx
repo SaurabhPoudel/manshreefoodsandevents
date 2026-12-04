@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { ArrowLeft, Bell, BellOff, Bike, Loader2, Maximize, Store, WifiOff } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Bike, Loader2, Maximize, Store, Utensils, WifiOff } from "lucide-react";
 import { setOrderStatus } from "@/app/admin/actions";
 import type { OrderStatus } from "@/lib/orders";
 import { REGION } from "@/lib/region";
 import { npr } from "@/lib/format";
+import { fulfilmentLabel, nextKitchenStep } from "@/lib/order-labels";
 import { CancelOrderButton } from "./cancel-order";
 
 function subscribeOnline(cb: () => void) {
@@ -23,7 +24,9 @@ export type KitchenOrder = {
   id: string;
   number: string;
   status: OrderStatus;
-  fulfilment: "delivery" | "pickup";
+  fulfilment: "delivery" | "pickup" | "dine_in";
+  tableLabel: string | null;
+  source: "online" | "pos";
   customerName: string;
   phone: string;
   address: string | null;
@@ -55,20 +58,7 @@ function whenLabel(iso: string | null) {
 }
 
 function nextStep(o: KitchenOrder): { to: OrderStatus; label: string } | null {
-  switch (o.status) {
-    case "new":
-      return { to: "preparing", label: "Accept and cook" };
-    case "confirmed":
-      return { to: "preparing", label: "Start cooking" };
-    case "preparing":
-      return o.fulfilment === "pickup" ? { to: "ready", label: "Ready for pickup" } : { to: "out_for_delivery", label: "Sent for delivery" };
-    case "ready":
-      return { to: "delivered", label: "Picked up" };
-    case "out_for_delivery":
-      return { to: "delivered", label: "Delivered" };
-    default:
-      return null;
-  }
+  return nextKitchenStep(o.status, o.fulfilment);
 }
 
 /** Loud, repeating two-tone alarm, built with Web Audio so it needs no sound file. */
@@ -294,8 +284,8 @@ function Ticket({ order: o, reasons }: { order: KitchenOrder; reasons: string[] 
           <p className="mt-0.5 text-base font-semibold text-maroon-700">{whenLabel(o.scheduledFor)}</p>
         </div>
         <span className="flex items-center gap-1.5 rounded-full bg-ink-900 px-3 py-1.5 text-sm font-semibold text-cream-50">
-          {o.fulfilment === "pickup" ? <Store className="h-4 w-4" /> : <Bike className="h-4 w-4" />}
-          {o.fulfilment === "pickup" ? "Pickup" : "Delivery"}
+          {o.fulfilment === "pickup" ? <Store className="h-4 w-4" /> : o.fulfilment === "dine_in" ? <Utensils className="h-4 w-4" /> : <Bike className="h-4 w-4" />}
+          {fulfilmentLabel(o.fulfilment, o.tableLabel)}
         </span>
       </div>
 
@@ -314,10 +304,15 @@ function Ticket({ order: o, reasons }: { order: KitchenOrder; reasons: string[] 
       {o.notes && <p className="mt-3 rounded-xl bg-amber-100 px-3 py-2 text-base font-semibold text-amber-900">Note: {o.notes}</p>}
 
       <p className="mt-3 text-sm text-ink-700">
-        {o.customerName} ·{" "}
-        <a href={`tel:${o.phone}`} className="font-semibold text-maroon-700">
-          {o.phone}
-        </a>
+        {o.customerName}
+        {o.phone && (
+          <>
+            {" · "}
+            <a href={`tel:${o.phone}`} className="font-semibold text-maroon-700">
+              {o.phone}
+            </a>
+          </>
+        )}
       </p>
       {o.fulfilment === "delivery" && o.address && (
         <p className="text-sm text-ink-500">
@@ -326,7 +321,14 @@ function Ticket({ order: o, reasons }: { order: KitchenOrder; reasons: string[] 
         </p>
       )}
       <p className="mt-1 text-sm text-ink-500">
-        {npr(o.total)} · {o.paymentMethod === "cod" ? "Collect cash" : "Paid online"}
+        {npr(o.total)} ·{" "}
+        {o.paymentStatus === "paid"
+          ? o.source === "pos"
+            ? "Paid at counter"
+            : "Paid online"
+          : o.paymentMethod === "cod"
+            ? "Collect cash"
+            : "Pay at counter"}
       </p>
 
       {step && (

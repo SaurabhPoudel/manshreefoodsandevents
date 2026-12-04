@@ -6,6 +6,7 @@ import { listOrders } from "@/lib/admin-data";
 import { Badge, Loading, PageTitle } from "@/components/admin/ui";
 import { formatDateTime, npr } from "@/lib/format";
 import { STATUS_LABELS } from "@/lib/orders";
+import { fulfilmentLabel, paymentLabel } from "@/lib/order-labels";
 
 const filters = [
   { key: "active", label: "Active", statuses: ["new", "confirmed", "preparing", "ready", "out_for_delivery"] },
@@ -41,16 +42,17 @@ async function Orders({ searchParams }: { searchParams: Promise<{ f?: string }> 
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-semibold text-maroon-700">{o.number}</p>
-                  <p className="text-xs text-ink-500">For {formatDateTime(o.scheduledFor)}</p>
+                  <p className="text-xs text-ink-500">{o.source === "pos" ? `Counter · ${fulfilmentLabel(o.fulfilment, o.tableLabel)}` : `For ${formatDateTime(o.scheduledFor)}`}</p>
                 </div>
                 <p className="font-semibold">{npr(o.total)}</p>
               </div>
               <p className="mt-2 text-sm">
-                {o.customerName} · <span className="text-ink-500">{o.phone}</span>
+                {o.customerName}
+                {o.phone && <span className="text-ink-500"> · {o.phone}</span>}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Badge value={o.status} label={STATUS_LABELS[o.status]} />
-                <Badge value={o.paymentStatus} label={`${o.paymentMethod} ${o.paymentStatus}`} />
+                <Badge value={o.paymentStatus} label={`${paymentLabel(o.paymentMethod)} ${o.paymentStatus}`} />
               </div>
               {o.status === "cancelled" && <p className="mt-2 text-xs text-red-800">Reason: {o.cancelReason ?? "No reason recorded"}</p>}
             </Link>
@@ -82,11 +84,11 @@ async function Orders({ searchParams }: { searchParams: Promise<{ f?: string }> 
                   {o.customerName}
                   <p className="text-xs text-ink-500">{o.phone}</p>
                 </td>
-                <td className="px-4 py-3">{formatDateTime(o.scheduledFor)}</td>
+                <td className="px-4 py-3">{o.source === "pos" ? <span className="chip bg-cream-200 text-ink-700">Counter · {fulfilmentLabel(o.fulfilment, o.tableLabel)}</span> : formatDateTime(o.scheduledFor)}</td>
                 <td className="px-4 py-3">{o.items.reduce((a, i) => a + i.quantity, 0)}</td>
                 <td className="px-4 py-3 font-semibold">{npr(o.total)}</td>
                 <td className="px-4 py-3">
-                  <Badge value={o.paymentStatus} label={`${o.paymentMethod} ${o.paymentStatus}`} />
+                  <Badge value={o.paymentStatus} label={`${paymentLabel(o.paymentMethod)} ${o.paymentStatus}`} />
                 </td>
                 <td className="px-4 py-3">
                   <Badge value={o.status} label={STATUS_LABELS[o.status]} />

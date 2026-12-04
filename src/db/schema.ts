@@ -123,7 +123,11 @@ export const orders = mysqlTable(
     customerName: str("customer_name").notNull(),
     phone: str("phone", 32).notNull(),
     email: str("email"),
-    fulfilment: str("fulfilment", 16).$type<"delivery" | "pickup">().notNull(),
+    /** Where the order came from: the website, or the counter (POS). */
+    source: str("source", 16).$type<"online" | "pos">().notNull().default("online"),
+    fulfilment: str("fulfilment", 16).$type<"delivery" | "pickup" | "dine_in">().notNull(),
+    /** Table or seat for dine-in counter orders. */
+    tableLabel: str("table_label", 32),
     address: text("address"),
     zoneId: uuidCol("zone_id"),
     zoneName: str("zone_name"),
@@ -133,9 +137,17 @@ export const orders = mysqlTable(
     deliveryFee: int("delivery_fee").notNull().default(0),
     discount: int("discount").notNull().default(0),
     total: int("total").notNull(),
-    paymentMethod: str("payment_method", 16).$type<"cod" | "khalti" | "esewa">().notNull(),
+    /** cod = cash on delivery (online); cash and qr are taken at the counter. */
+    paymentMethod: str("payment_method", 16).$type<"cod" | "khalti" | "esewa" | "cash" | "qr">().notNull(),
     paymentStatus: str("payment_status", 16).$type<"pending" | "paid" | "failed" | "refunded">().notNull().default("pending"),
     paymentRef: str("payment_ref"),
+    /** Cash handed over at the counter, to work out change. */
+    amountTendered: int("amount_tendered"),
+    paidAt: ts("paid_at"),
+    /** Sequential bill number, given once the order is paid. */
+    billNumber: str("bill_number", 32),
+    /** Staff member who took a counter order or confirmed its payment. */
+    takenBy: str("taken_by"),
     customerId: uuidCol("customer_id"),
     /** Required when an order is cancelled; shown to the customer and reported in admin. */
     cancelReason: str("cancel_reason", 255),
@@ -148,7 +160,11 @@ export const orders = mysqlTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("orders_tenant_number").on(t.tenantId, t.number), index("orders_tenant_created").on(t.tenantId, t.createdAt)],
+  (t) => [
+    uniqueIndex("orders_tenant_number").on(t.tenantId, t.number),
+    uniqueIndex("orders_tenant_bill").on(t.tenantId, t.billNumber),
+    index("orders_tenant_created").on(t.tenantId, t.createdAt),
+  ],
 );
 
 export const orderItems = mysqlTable("order_items", {
@@ -192,7 +208,7 @@ export const adminUsers = mysqlTable(
     email: str("email").notNull(),
     name: str("name").notNull(),
     passwordHash: str("password_hash").notNull(),
-    role: str("role", 16).$type<"owner" | "manager" | "kitchen">().notNull().default("manager"),
+    role: str("role", 16).$type<"owner" | "manager" | "cashier" | "kitchen">().notNull().default("manager"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("admin_users_tenant_email").on(t.tenantId, t.email)],

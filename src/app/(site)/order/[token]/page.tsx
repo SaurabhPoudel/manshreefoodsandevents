@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { CheckCircle2, ChefHat, Circle, Clock, MapPin, PackageCheck, Phone, Truck } from "lucide-react";
+import { CheckCircle2, ChefHat, Circle, Clock, MapPin, PackageCheck, Phone, Receipt, Truck } from "lucide-react";
 import { hasDatabase } from "@/db";
 import { getOrderByToken, STATUS_LABELS, type OrderStatus } from "@/lib/orders";
 import { getMenu, getSettings } from "@/lib/data";
 import { paymentAvailability } from "@/lib/checkout";
 import { formatDateTime, npr, telHref, waLink } from "@/lib/format";
+import { fulfilmentLabel, paymentLabel } from "@/lib/order-labels";
 import { AutoRefresh, PaymentRetry, ReorderButton, type ReorderLine } from "./order-client";
 
 export const metadata: Metadata = { title: "Your order", robots: { index: false } };
@@ -38,9 +39,9 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
     reorder.push({ id: dish.id, slug: dish.slug, name: dish.name, variant: variant?.name ?? null, price: variant?.price ?? dish.price, qty: i.quantity });
   }
 
-  const steps = order.fulfilment === "pickup" ? flow.map((f) => (f.key === "out_for_delivery" ? { ...f, key: "ready" as OrderStatus } : f)) : flow;
+  const steps = order.fulfilment !== "delivery" ? flow.map((f) => (f.key === "out_for_delivery" ? { ...f, key: "ready" as OrderStatus } : f)) : flow;
   const currentIdx = steps.findIndex((f) => f.key === order.status);
-  const unpaidOnline = order.paymentMethod !== "cod" && order.paymentStatus !== "paid";
+  const unpaidOnline = (order.paymentMethod === "khalti" || order.paymentMethod === "esewa") && order.paymentStatus !== "paid";
   const done = order.status === "delivered" || order.status === "cancelled";
 
   return (
@@ -50,14 +51,14 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
         {sp.placed && !unpaidOnline && <p className="eyebrow">Thank you, {order.customerName.split(" ")[0]}!</p>}
         <h1 className="h-display mt-2 text-4xl sm:text-5xl">Order {order.number}</h1>
         <p className="mt-3 text-ink-500">
-          {order.fulfilment === "delivery" ? "Delivery" : "Pickup"} {order.scheduledFor && <>for {formatDateTime(order.scheduledFor)}</>}
+          {fulfilmentLabel(order.fulfilment, order.tableLabel)} {order.scheduledFor && <>for {formatDateTime(order.scheduledFor)}</>}
         </p>
       </div>
 
       {unpaidOnline && order.status !== "cancelled" && (
         <PaymentRetry
           token={order.trackingToken}
-          method={order.paymentMethod}
+          method={order.paymentMethod as "khalti" | "esewa"}
           status={order.paymentStatus}
           hadError={sp.payment === "error" || sp.payment === "failed"}
           payments={payments}
@@ -108,10 +109,18 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
             <dt className="text-ink-500">Subtotal</dt>
             <dd>{npr(order.subtotal)}</dd>
           </div>
-          <div className="flex justify-between">
-            <dt className="text-ink-500">Delivery</dt>
-            <dd>{npr(order.deliveryFee)}</dd>
-          </div>
+          {order.fulfilment === "delivery" && (
+            <div className="flex justify-between">
+              <dt className="text-ink-500">Delivery</dt>
+              <dd>{npr(order.deliveryFee)}</dd>
+            </div>
+          )}
+          {order.discount > 0 && (
+            <div className="flex justify-between">
+              <dt className="text-ink-500">Discount</dt>
+              <dd>-{npr(order.discount)}</dd>
+            </div>
+          )}
           <div className="flex justify-between pt-2 text-lg font-semibold">
             <dt>Total</dt>
             <dd className="text-maroon-800">{npr(order.total)}</dd>
@@ -119,11 +128,22 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
           <div className="flex justify-between pt-1">
             <dt className="text-ink-500">Payment</dt>
             <dd className={order.paymentStatus === "paid" ? "font-semibold text-leaf-600" : "text-ink-700"}>
-              {order.paymentMethod === "cod" ? "Cash on delivery" : order.paymentMethod === "khalti" ? "Khalti" : "eSewa"} ·{" "}
-              {order.paymentStatus === "paid" ? "Paid" : order.paymentMethod === "cod" ? "Pay on delivery" : order.paymentStatus}
+              {paymentLabel(order.paymentMethod)} ·{" "}
+              {order.paymentStatus === "paid"
+                ? "Paid"
+                : order.paymentMethod === "cod"
+                  ? "Pay on delivery"
+                  : order.source === "pos"
+                    ? "Pay at the counter"
+                    : order.paymentStatus}
             </dd>
           </div>
         </dl>
+        {order.paymentStatus === "paid" && (
+          <a href={`/receipt/${order.trackingToken}`} className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-maroon-600 hover:underline">
+            <Receipt className="h-4 w-4" /> View or print receipt{order.billNumber ? ` (${order.billNumber})` : ""}
+          </a>
+        )}
         {order.address && (
           <p className="mt-4 flex gap-2 text-sm text-ink-500">
             <MapPin className="h-4 w-4 shrink-0 text-brass-500" /> {order.address}

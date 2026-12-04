@@ -5,14 +5,7 @@ import { Loader2 } from "lucide-react";
 import { setOrderStatus } from "@/app/admin/actions";
 import type { OrderStatus } from "@/lib/orders";
 import { CancelOrderButton } from "./cancel-order";
-
-const nextStep: Record<string, { to: OrderStatus; label: string } | undefined> = {
-  new: { to: "confirmed", label: "Confirm" },
-  confirmed: { to: "preparing", label: "Start cooking" },
-  preparing: { to: "out_for_delivery", label: "Out for delivery" },
-  ready: { to: "delivered", label: "Picked up" },
-  out_for_delivery: { to: "delivered", label: "Delivered" },
-};
+import { nextKitchenStep } from "@/lib/order-labels";
 
 export function OrderActions({
   id,
@@ -24,12 +17,12 @@ export function OrderActions({
   id: string;
   number: string;
   status: OrderStatus;
-  fulfilment: "delivery" | "pickup";
+  fulfilment: "delivery" | "pickup" | "dine_in";
   reasons: string[];
 }) {
   const [pending, start] = useTransition();
-  let step = nextStep[status];
-  if (status === "preparing" && fulfilment === "pickup") step = { to: "ready", label: "Ready for pickup" };
+  // From the order list, new orders are confirmed first; after that the steps match the kitchen screen.
+  const step = status === "new" ? { to: "confirmed" as OrderStatus, label: "Confirm" } : nextKitchenStep(status, fulfilment);
   return (
     <div className="flex items-center gap-2">
       {pending && <Loader2 className="h-4 w-4 animate-spin text-ink-500" />}

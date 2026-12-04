@@ -20,6 +20,7 @@ export function AddMemberForm() {
       <Field label="Role">
         <select name="role" className="input" defaultValue="kitchen">
           <option value="kitchen">Kitchen: sees and updates orders</option>
+          <option value="cashier">Cashier: counter sales, payments and receipts</option>
           <option value="manager">Manager: orders, menu and website</option>
           <option value="owner">Owner: everything, including team</option>
         </select>

@@ -8,6 +8,7 @@ import { Badge, Loading, PageTitle, Panel } from "@/components/admin/ui";
 import { OrderActions } from "@/components/admin/order-actions";
 import { formatDateTime, npr, siteUrl, waLink } from "@/lib/format";
 import { REGION } from "@/lib/region";
+import { fulfilmentLabel, paymentLabel } from "@/lib/order-labels";
 import { getSettings } from "@/lib/data";
 import { setOrderPaid, setOrderStatus } from "@/app/admin/actions";
 
@@ -73,10 +74,18 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
               <dt>Subtotal</dt>
               <dd>{npr(order.subtotal)}</dd>
             </div>
-            <div className="flex justify-between">
-              <dt>Delivery</dt>
-              <dd>{npr(order.deliveryFee)}</dd>
-            </div>
+            {order.fulfilment === "delivery" && (
+              <div className="flex justify-between">
+                <dt>Delivery</dt>
+                <dd>{npr(order.deliveryFee)}</dd>
+              </div>
+            )}
+            {order.discount > 0 && (
+              <div className="flex justify-between">
+                <dt>Discount</dt>
+                <dd>-{npr(order.discount)}</dd>
+              </div>
+            )}
             <div className="flex justify-between text-lg font-semibold">
               <dt>Total</dt>
               <dd>{npr(order.total)}</dd>
@@ -91,6 +100,7 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
         <div className="space-y-6">
           <Panel title="Customer">
             <p className="font-semibold">{order.customerName}</p>
+            {order.phone && (
             <p>
               <a
                 className="text-maroon-700"
@@ -109,24 +119,29 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
                 WhatsApp
               </a>
             </p>
+            )}
             {order.email && (
               <p className="text-sm text-ink-500">{order.email}</p>
             )}
             <p className="mt-3 text-sm">
+              {order.source === "pos" && "Counter order · "}
               {order.fulfilment === "delivery"
                 ? `${order.address ?? ""} (${order.zoneName ?? ""})`
-                : "Pickup from kitchen"}
+                : fulfilmentLabel(order.fulfilment, order.tableLabel)}
             </p>
-            <p className="mt-1 text-sm font-semibold">
-              For {formatDateTime(order.scheduledFor)}
-            </p>
+            {order.scheduledFor && (
+              <p className="mt-1 text-sm font-semibold">
+                For {formatDateTime(order.scheduledFor)}
+              </p>
+            )}
+            {order.takenBy && <p className="mt-1 text-xs text-ink-500">Taken by {order.takenBy}</p>}
           </Panel>
           <Panel title="Status">
             <div className="mb-3 flex flex-wrap gap-2">
               <Badge value={order.status} label={STATUS_LABELS[order.status]} />
               <Badge
                 value={order.paymentStatus}
-                label={`${order.paymentMethod} ${order.paymentStatus}`}
+                label={`${paymentLabel(order.paymentMethod)} ${order.paymentStatus}`}
               />
             </div>
             {order.status === "cancelled" && (
@@ -173,6 +188,11 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
               >
                 <button className="btn-ghost w-full py-2">Mark as paid</button>
               </form>
+            )}
+            {order.paymentStatus === "paid" && (
+              <a href={`/receipt/${order.trackingToken}?print=1`} target="_blank" rel="noopener" className="btn-ghost mt-3 w-full py-2">
+                Print receipt{order.billNumber ? ` · ${order.billNumber}` : ""}
+              </a>
             )}
             {order.paymentRef && (
               <p className="mt-3 text-xs break-all text-ink-500">

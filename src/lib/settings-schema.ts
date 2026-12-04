@@ -80,6 +80,32 @@ export const settingsSchema = z.object({
         ]),
     })
     .prefault({}),
+  /** Details printed on bills and receipts. */
+  billing: z
+    .object({
+      /** Registered business name; falls back to the brand name. */
+      legalName: z.string().default(""),
+      /** PAN or VAT number. Leave blank to leave it off receipts. */
+      pan: z.string().default(""),
+      vatRegistered: z.boolean().default(false),
+      /** VAT percentage included in menu prices (13 in Nepal). */
+      vatRate: z.number().min(0).max(50).default(13),
+      /** Bill numbers look like PREFIX-1001. */
+      billPrefix: z.string().default("INV"),
+      receiptFooter: z.string().default("Thank you! Please visit again."),
+    })
+    .prefault({}),
+  /** Counter (point of sale) for walk-in and phone orders. */
+  pos: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** Tables staff can pick for dine-in orders. Empty means dine-in uses a free-text table name. */
+      tables: z.array(z.string()).default([]),
+      dineInEnabled: z.boolean().default(true),
+      /** Payment QR codes shown to customers at the counter (eSewa, Khalti, Fonepay, bank). */
+      qrCodes: z.array(z.object({ label: z.string(), imageUrl: z.string() })).default([]),
+    })
+    .prefault({}),
   home: z
     .object({
       heroEyebrow: z.string().default("Authentic Newari food · Pokhara"),

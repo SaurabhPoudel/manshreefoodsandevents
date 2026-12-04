@@ -52,6 +52,59 @@ export function SettingsForm({ s, payments }: { s: SiteSettings; payments: { kha
           </div>
         </Panel>
 
+        <Panel title="Counter and receipts">
+          <div className="space-y-3">
+            <Toggle name="pos.enabled" label="Use the counter (POS) for walk-in and phone orders" defaultChecked={s.pos.enabled} />
+            <Toggle name="pos.dineInEnabled" label="Offer dine-in with tables" defaultChecked={s.pos.dineInEnabled} />
+            <Toggle name="billing.vatRegistered" label="VAT registered (show VAT on bills; prices include VAT)" defaultChecked={s.billing.vatRegistered} />
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <Field label="Tables" hint="Comma separated, e.g. T1, T2, Terrace. Leave empty to type a table name.">
+              <input name="pos.tables" defaultValue={s.pos.tables.join(", ")} className="input" />
+            </Field>
+            <Field label="Registered business name" hint="Printed on bills. Leave empty to use the brand name.">
+              <input name="billing.legalName" defaultValue={s.billing.legalName} maxLength={120} className="input" />
+            </Field>
+            <Field label="PAN / VAT number" hint="Leave empty to leave it off bills">
+              <input name="billing.pan" defaultValue={s.billing.pan} maxLength={20} className="input" />
+            </Field>
+            <Field label="VAT rate (%)">
+              <input name="billing.vatRate" type="number" min={0} max={50} step="0.01" defaultValue={s.billing.vatRate} className="input" />
+            </Field>
+            <Field label="Bill number prefix" hint="Bills look like INV-1001. Letters, numbers and dashes.">
+              <input name="billing.billPrefix" defaultValue={s.billing.billPrefix} maxLength={12} className="input" />
+            </Field>
+            <Field label="Receipt footer">
+              <input name="billing.receiptFooter" defaultValue={s.billing.receiptFooter} maxLength={200} className="input" />
+            </Field>
+          </div>
+          <p className="label mt-5">Payment QR codes</p>
+          <p className="mb-3 text-xs text-ink-500">
+            Upload the QR from your eSewa, Khalti, Fonepay or bank app. The counter shows it to customers; staff confirm once the money arrives.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {[0, 1, 2].map((i) => {
+              const qr = s.pos.qrCodes[i];
+              return (
+                <div key={i} className="space-y-2 rounded-xl bg-cream-50 p-3 ring-1 ring-cream-200">
+                  <input name={`pos.qr.${i}.label`} defaultValue={qr?.label ?? ""} placeholder={["eSewa", "Fonepay", "Khalti"][i]} maxLength={40} className="input py-2" aria-label={`QR ${i + 1} name`} />
+                  <input type="hidden" name={`pos.qr.${i}.url`} defaultValue={qr?.imageUrl ?? ""} />
+                  <input name={`qrFile${i}`} type="file" accept="image/*" className="block w-full text-xs" aria-label={`QR ${i + 1} image`} />
+                  {qr?.imageUrl && (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={qr.imageUrl} alt={`${qr.label} QR`} className="h-24 w-24 rounded-lg bg-white object-contain" />
+                      <label className="flex items-center gap-2 text-xs text-ink-700">
+                        <input type="checkbox" name={`pos.qr.${i}.remove`} className="accent-maroon-600" /> Remove
+                      </label>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+
         <Panel title="Contact & hours">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Phone numbers" hint="Comma separated">

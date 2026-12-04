@@ -4,6 +4,7 @@ import { Badge } from "./ui";
 import { OrderActions } from "./order-actions";
 import { formatDateTime, npr, telHref } from "@/lib/format";
 import { STATUS_LABELS } from "@/lib/orders";
+import { fulfilmentLabel, paymentLabel } from "@/lib/order-labels";
 import type { listOrders } from "@/lib/admin-data";
 
 type Order = Awaited<ReturnType<typeof listOrders>>[number];
@@ -20,11 +21,12 @@ export function OrderCard({ order, reasons }: { order: Order; reasons: string[] 
         </div>
         <div className="flex flex-wrap gap-1.5">
           <Badge value={order.status} label={STATUS_LABELS[order.status]} />
-          <Badge value={order.paymentStatus} label={`${order.paymentMethod.toUpperCase()} ${order.paymentStatus}`} />
+          <Badge value={order.paymentStatus} label={`${paymentLabel(order.paymentMethod)} ${order.paymentStatus}`} />
         </div>
       </header>
       <p className="mt-3 rounded-xl bg-brass-100/70 px-3 py-2 text-sm font-semibold text-maroon-800">
-        {order.fulfilment === "delivery" ? "Deliver" : "Pickup"} {formatDateTime(order.scheduledFor)}
+        {order.source === "pos" && "Counter · "}
+        {fulfilmentLabel(order.fulfilment, order.tableLabel)} {order.scheduledFor ? formatDateTime(order.scheduledFor) : "now"}
       </p>
       <ul className="mt-3 space-y-1 text-sm">
         {order.items.map((i) => (
@@ -37,10 +39,15 @@ export function OrderCard({ order, reasons }: { order: Order; reasons: string[] 
       {order.notes && <p className="mt-2 rounded-lg bg-cream-100 px-3 py-2 text-sm text-ink-700">“{order.notes}”</p>}
       <div className="mt-3 space-y-1 text-sm text-ink-700">
         <p className="flex items-center gap-2">
-          <Phone className="h-4 w-4 text-brass-500" /> {order.customerName} ·{" "}
-          <a href={telHref(order.phone)} className="font-semibold text-maroon-700">
-            {order.phone}
-          </a>
+          <Phone className="h-4 w-4 text-brass-500" /> {order.customerName}
+          {order.phone && (
+            <>
+              {" · "}
+              <a href={telHref(order.phone)} className="font-semibold text-maroon-700">
+                {order.phone}
+              </a>
+            </>
+          )}
         </p>
         {order.address && (
           <p className="flex items-start gap-2">
