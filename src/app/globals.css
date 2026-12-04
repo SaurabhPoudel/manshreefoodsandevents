@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+@theme {
+  --color-maroon-50: #fbf1ef;
+  --color-maroon-100: #f4dcd6;
+  --color-maroon-200: #e6b3a8;
+  --color-maroon-300: #d18676;
+  --color-maroon-400: #b4574a;
+  --color-maroon-500: #973a30;
+  --color-maroon-600: #7a1f1f;
+  --color-maroon-700: #631818;
+  --color-maroon-800: #4a1212;
+  --color-maroon-900: #320c0c;
+  --color-brass-100: #f5ead3;
+  --color-brass-200: #ead3a4;
+  --color-brass-300: #dbb873;
+  --color-brass-400: #c99e52;
+  --color-brass-500: #b8873a;
+  --color-brass-600: #96692b;
+  --color-cream-50: #fffcf6;
+  --color-cream-100: #fbf5ea;
+  --color-cream-200: #f3e8d4;
+  --color-cream-300: #e8d7b8;
+  --color-ink-900: #1f1a17;
+  --color-ink-700: #3f3631;
+  --color-ink-500: #6b5f57;
+  --color-leaf-600: #3f7a3a;
+
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), var(--font-mukta), ui-sans-serif, system-ui, sans-serif;
+  --font-nepali: var(--font-mukta), var(--font-inter), sans-serif;
+
+  --radius-card: 1.25rem;
+  --shadow-soft: 0 1px 2px rgb(74 18 18 / 0.04), 0 8px 24px -8px rgb(74 18 18 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(74 18 18 / 0.06), 0 18px 40px -12px rgb(74 18 18 / 0.22);
+
+  --animate-rise: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-pop: pop 0.35s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes pop {
+    0% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.18);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-cream-100);
+  color: var(--color-ink-900);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-brass-200);
+  color: var(--color-maroon-800);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brass-500);
+  outline-offset: 3px;
+}
+
+@utility container-x {
+  @apply mx-auto w-full max-w-7xl px-5 sm:px-8;
+}
+
+@utility eyebrow {
+  @apply text-xs font-semibold tracking-[0.2em] text-brass-600 uppercase;
+}
+
+@utility h-display {
+  @apply font-display font-semibold tracking-tight text-maroon-800;
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply btn bg-maroon-600 text-cream-50 shadow-soft hover:bg-maroon-700 hover:shadow-lift active:scale-[0.98];
+}
+
+@utility btn-brass {
+  @apply btn bg-brass-500 text-maroon-900 hover:bg-brass-400 active:scale-[0.98];
+}
+
+@utility btn-ghost {
+  @apply btn border border-maroon-600/25 text-maroon-700 hover:border-maroon-600 hover:bg-maroon-50;
+}
+
+@utility card {
+  @apply rounded-[var(--radius-card)] bg-cream-50 shadow-soft ring-1 ring-maroon-900/5;
+}
+
+@utility input {
+  @apply w-full rounded-xl border border-cream-300 bg-white px-4 py-3 text-sm text-ink-900 placeholder:text-ink-500/70 focus:border-brass-500 focus:ring-2 focus:ring-brass-200 focus:outline-none;
+}
+
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-ink-700;
+}
+
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold;
+}
+
+@utility pattern-lattice {
+  background-image:
+    linear-gradient(45deg, rgb(184 135 58 / 0.09) 25%, transparent 25%),
+    linear-gradient(-45deg, rgb(184 135 58 / 0.09) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgb(184 135 58 / 0.09) 75%),
+    linear-gradient(-45deg, transparent 75%, rgb(184 135 58 / 0.09) 75%);
+  background-size: 28px 28px;
+  background-position:
+    0 0,
+    0 14px,
+    14px -14px,
+    -14px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

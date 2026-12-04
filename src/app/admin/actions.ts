@@ -1,0 +1,434 @@
+"use server";
+
+import bcrypt from "bcryptjs";
+import { and, eq, ne } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { refresh, updateTag } from "next/cache";
+import { z } from "zod";
+import { db, schema as s } from "@/db";
+import { createSession, destroySession, requireAdmin, MANAGERS } from "@/lib/auth";
+import { getTenantId, TAGS } from "@/lib/data";
+import { parseSettings, settingsSchema } from "@/lib/settings-schema";
+import { slugify } from "@/lib/format";
+import type { OrderStatus } from "@/lib/orders";
+
+export type FormState = { ok?: boolean; error?: string; message?: string } | undefined;
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const num = (f: FormData, k: string, d = 0) => {
+  const v = Number(String(f.get(k) ?? "").replace(/,/g, ""));
+  return Number.isFinite(v) ? Math.round(v) : d;
+};
+const bool = (f: FormData, k: string) => f.get(k) === "on" || f.get(k) === "true";
+
+// ---------- Session ----------
+
+export async function login(_: FormState, form: FormData): Promise<FormState> {
+  const email = str(form, "email").toLowerCase();
+  const password = str(form, "password");
+  const tenantId = await getTenantId();
+  if (!tenantId) return { error: "The database is not connected yet." };
+  const [user] = await db()
+    .select()
+    .from(s.adminUsers)
+    .where(and(eq(s.adminUsers.tenantId, tenantId), eq(s.adminUsers.email, email)));
+  // Compare even when the user is missing so timing does not reveal which emails exist.
+  const ok = await bcrypt.compare(password, user?.passwordHash ?? "$2b$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv");
+  if (!user || !ok) return { error: "Wrong email or password." };
+  await createSession(user);
+  redirect("/admin");
+}
+
+export async function logout() {
+  await destroySession();
+  redirect("/admin/login");
+}
+
+// ---------- Orders ----------
+
+const statuses = ["new", "confirmed", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"] as const;
+
+export async function setOrderStatus(orderId: string, status: OrderStatus) {
+  const user = await requireAdmin();
+  if (!statuses.includes(status)) return;
+  await db()
+    .update(s.orders)
+    .set({ status, updatedAt: new Date() })
+    .where(and(eq(s.orders.id, orderId), eq(s.orders.tenantId, user.tenantId)));
+  refresh();
+}
+
+export async function setOrderPaid(orderId: string) {
+  const user = await requireAdmin(MANAGERS);
+  await db()
+    .update(s.orders)
+    .set({ paymentStatus: "paid", updatedAt: new Date() })
+    .where(and(eq(s.orders.id, orderId), eq(s.orders.tenantId, user.tenantId)));
+  refresh();
+}
+
+// ---------- Media ----------
+
+const MAX_IMAGE = 4 * 1024 * 1024;
+
+async function saveUpload(tenantId: string, file: File | null): Promise<string | null> {
+  if (!file || file.size === 0) return null;
+  if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(file.type)) throw new Error("Please upload a JPG, PNG, WebP or AVIF image.");
+  if (file.size > MAX_IMAGE) throw new Error("Images must be under 4 MB.");
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const [row] = await db().insert(s.media).values({ tenantId, mime: file.type, bytes, size: file.size }).returning({ id: s.media.id });
+  return `/media/${row.id}`;
+}
+
+// ---------- Menu ----------
+
+export async function saveDish(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireAdmin(MANAGERS);
+  const id = str(form, "id");
+  const name = str(form, "name");
+  if (name.length < 2) return { error: "Please enter a dish name." };
+  const price = num(form, "price", -1);
+  if (price < 0) return { error: "Please enter a valid price." };
+
+  let variants: { name: string; price: number }[] = [];
+  const names = form.getAll("variantName").map(String);
+  const prices = form.getAll("variantPrice").map((p) => Number(p));
+  variants = names
+    .map((n, i) => ({ name: n.trim(), price: Math.round(prices[i] ?? 0) }))
+    .filter((v) => v.name && Number.isFinite(v.price) && v.price > 0);
+
+  let imageUrl: string | null = str(form, "imageUrl") || null;
+  try {
+    const uploaded = await saveUpload(user.tenantId, form.get("image") as File | null);
+    if (uploaded) imageUrl = uploaded;
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  if (bool(form, "removeImage")) imageUrl = null;
+
+  const values = {
+    name,
+    nameNe: str(form, "nameNe") || null,
+    slug: slugify(str(form, "slug") || name),
+    categoryId: str(form, "categoryId") || null,
+    description: str(form, "description"),
+    price,
+    unit: str(form, "unit") || "plate",
+    variants,
+    imageUrl,
+    isVeg: bool(form, "isVeg"),
+    spiceLevel: Math.min(3, Math.max(0, num(form, "spiceLevel"))),
+    tags: str(form, "tags")
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean),
+    isBestseller: bool(form, "isBestseller"),
+    isAvailable: bool(form, "isAvailable"),
+    isFestival: bool(form, "isFestival"),
+    sort: num(form, "sort"),
+    updatedAt: new Date(),
+  };
+
+  const clash = await db()
+    .select({ id: s.menuItems.id })
+    .from(s.menuItems)
+    .where(and(eq(s.menuItems.tenantId, user.tenantId), eq(s.menuItems.slug, values.slug), id ? ne(s.menuItems.id, id) : undefined));
+  if (clash.length) return { error: "Another dish already uses that web address. Change the name or slug." };
+
+  if (id) {
+    await db()
+      .update(s.menuItems)
+      .set(values)
+      .where(and(eq(s.menuItems.id, id), eq(s.menuItems.tenantId, user.tenantId)));
+  } else {
+    await db().insert(s.menuItems).values({ ...values, tenantId: user.tenantId });
+  }
+  updateTag(TAGS.menu);
+  redirect("/admin/menu?saved=1");
+}
+
+export async function toggleDish(id: string, field: "isAvailable" | "isBestseller") {
+  const user = await requireAdmin();
+  const [row] = await db()
+    .select()
+    .from(s.menuItems)
+    .where(and(eq(s.menuItems.id, id), eq(s.menuItems.tenantId, user.tenantId)));
+  if (!row) return;
+  await db()
+    .update(s.menuItems)
+    .set({ [field]: !row[field], updatedAt: new Date() })
+    .where(eq(s.menuItems.id, id));
+  updateTag(TAGS.menu);
+}
+
+export async function deleteDish(id: string) {
+  const user = await requireAdmin(MANAGERS);
+  await db()
+    .delete(s.menuItems)
+    .where(and(eq(s.menuItems.id, id), eq(s.menuItems.tenantId, user.tenantId)));
+  updateTag(TAGS.menu);
+  redirect("/admin/menu");
+}
+
+// ---------- Categories ----------
+
+export async function saveCategory(form: FormData) {
+  const user = await requireAdmin(MANAGERS);
+  const id = str(form, "id");
+  const name = str(form, "name");
+  if (!name) return;
+  const values = {
+    name,
+    nameNe: str(form, "nameNe") || null,
+    slug: slugify(str(form, "slug") || name),
+    description: str(form, "description") || null,
+    sort: num(form, "sort"),
+    active: bool(form, "active"),
+  };
+  if (id)
+    await db()
+      .update(s.categories)
+      .set(values)
+      .where(and(eq(s.categories.id, id), eq(s.categories.tenantId, user.tenantId)));
+  else await db().insert(s.categories).values({ ...values, tenantId: user.tenantId });
+  updateTag(TAGS.menu);
+}
+
+export async function deleteCategory(id: string) {
+  const user = await requireAdmin(MANAGERS);
+  await db()
+    .delete(s.categories)
+    .where(and(eq(s.categories.id, id), eq(s.categories.tenantId, user.tenantId)));
+  updateTag(TAGS.menu);
+}
+
+// ---------- Delivery zones ----------
+
+export async function saveZone(form: FormData) {
+  const user = await requireAdmin(MANAGERS);
+  const id = str(form, "id");
+  const values = { name: str(form, "name"), fee: num(form, "fee"), minOrder: num(form, "minOrder"), sort: num(form, "sort"), active: bool(form, "active") };
+  if (!values.name) return;
+  if (id)
+    await db()
+      .update(s.deliveryZones)
+      .set(values)
+      .where(and(eq(s.deliveryZones.id, id), eq(s.deliveryZones.tenantId, user.tenantId)));
+  else await db().insert(s.deliveryZones).values({ ...values, tenantId: user.tenantId });
+  updateTag(TAGS.zones);
+}
+
+export async function deleteZone(id: string) {
+  const user = await requireAdmin(MANAGERS);
+  await db()
+    .delete(s.deliveryZones)
+    .where(and(eq(s.deliveryZones.id, id), eq(s.deliveryZones.tenantId, user.tenantId)));
+  updateTag(TAGS.zones);
+}
+
+// ---------- Content ----------
+
+export async function saveTestimonial(form: FormData) {
+  const user = await requireAdmin(MANAGERS);
+  const id = str(form, "id");
+  const values = {
+    name: str(form, "name"),
+    text: str(form, "text"),
+    rating: Math.min(5, Math.max(1, num(form, "rating", 5))),
+    source: str(form, "source") || null,
+    sort: num(form, "sort"),
+    active: bool(form, "active"),
+  };
+  if (!values.name || !values.text) return;
+  if (id)
+    await db()
+      .update(s.testimonials)
+      .set(values)
+      .where(and(eq(s.testimonials.id, id), eq(s.testimonials.tenantId, user.tenantId)));
+  else await db().insert(s.testimonials).values({ ...values, tenantId: user.tenantId });
+  updateTag(TAGS.content);
+}
+
+export async function deleteTestimonial(id: string) {
+  const user = await requireAdmin(MANAGERS);
+  await db()
+    .delete(s.testimonials)
+    .where(and(eq(s.testimonials.id, id), eq(s.testimonials.tenantId, user.tenantId)));
+  updateTag(TAGS.content);
+}
+
+export async function saveFaq(form: FormData) {
+  const user = await requireAdmin(MANAGERS);
+  const id = str(form, "id");
+  const values = { question: str(form, "question"), answer: str(form, "answer"), sort: num(form, "sort"), active: bool(form, "active") };
+  if (!values.question || !values.answer) return;
+  if (id)
+    await db()
+      .update(s.faqs)
+      .set(values)
+      .where(and(eq(s.faqs.id, id), eq(s.faqs.tenantId, user.tenantId)));
+  else await db().insert(s.faqs).values({ ...values, tenantId: user.tenantId });
+  updateTag(TAGS.content);
+}
+
+export async function deleteFaq(id: string) {
+  const user = await requireAdmin(MANAGERS);
+  await db()
+    .delete(s.faqs)
+    .where(and(eq(s.faqs.id, id), eq(s.faqs.tenantId, user.tenantId)));
+  updateTag(TAGS.content);
+}
+
+// ---------- Settings ----------
+
+const lines = (v: string) =>
+  v
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+export async function saveSettings(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireAdmin(MANAGERS);
+  const [row] = await db().select().from(s.settings).where(eq(s.settings.tenantId, user.tenantId));
+  const current = parseSettings(row?.data);
+
+  let logoUrl = str(form, "brand.logoUrl");
+  let heroImage = str(form, "home.heroImage");
+  try {
+    logoUrl = (await saveUpload(user.tenantId, form.get("logoFile") as File | null)) ?? logoUrl;
+    heroImage = (await saveUpload(user.tenantId, form.get("heroFile") as File | null)) ?? heroImage;
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+
+  const hours = lines(str(form, "hours"))
+    .map((l) => {
+      const m = l.match(/^(.+?)\s*[:,]\s*(\d{1,2}:\d{2})\s*(?:-|to)\s*(\d{1,2}:\d{2})$/i);
+      return m ? { days: m[1].trim(), open: m[2].padStart(5, "0"), close: m[3].padStart(5, "0") } : null;
+    })
+    .filter((h): h is { days: string; open: string; close: string } => h !== null);
+
+  const stats = lines(str(form, "home.stats"))
+    .map((l) => {
+      const [value, ...rest] = l.split("|");
+      return { value: value.trim(), label: rest.join("|").trim() };
+    })
+    .filter((x) => x.value && x.label);
+
+  const next = {
+    ...current,
+    brand: {
+      ...current.brand,
+      name: str(form, "brand.name") || current.brand.name,
+      shortName: str(form, "brand.shortName") || current.brand.shortName,
+      tagline: str(form, "brand.tagline"),
+      taglineNe: str(form, "brand.taglineNe"),
+      description: str(form, "brand.description"),
+      logoUrl,
+    },
+    contact: {
+      ...current.contact,
+      phones: str(form, "contact.phones")
+        .split(/[,\n]/)
+        .map((p) => p.trim())
+        .filter(Boolean),
+      whatsapp: str(form, "contact.whatsapp").replace(/\D/g, ""),
+      email: str(form, "contact.email"),
+      address: str(form, "contact.address"),
+      city: str(form, "contact.city"),
+      mapUrl: str(form, "contact.mapUrl"),
+      latitude: Number(str(form, "contact.latitude")) || current.contact.latitude,
+      longitude: Number(str(form, "contact.longitude")) || current.contact.longitude,
+    },
+    hours: hours.length ? hours : current.hours,
+    social: { tiktok: str(form, "social.tiktok"), instagram: str(form, "social.instagram"), facebook: str(form, "social.facebook") },
+    ordering: {
+      ...current.ordering,
+      acceptingOrders: bool(form, "ordering.acceptingOrders"),
+      minOrder: num(form, "ordering.minOrder"),
+      sameDayCutoff: str(form, "ordering.sameDayCutoff") || current.ordering.sameDayCutoff,
+      leadTimeMinutes: num(form, "ordering.leadTimeMinutes", current.ordering.leadTimeMinutes),
+      maxDaysAhead: num(form, "ordering.maxDaysAhead", current.ordering.maxDaysAhead),
+      slotStart: str(form, "ordering.slotStart") || current.ordering.slotStart,
+      slotEnd: str(form, "ordering.slotEnd") || current.ordering.slotEnd,
+      slotMinutes: num(form, "ordering.slotMinutes", current.ordering.slotMinutes),
+      pickupEnabled: bool(form, "ordering.pickupEnabled"),
+      codEnabled: bool(form, "ordering.codEnabled"),
+      khaltiEnabled: bool(form, "ordering.khaltiEnabled"),
+      esewaEnabled: bool(form, "ordering.esewaEnabled"),
+      notice: str(form, "ordering.notice"),
+    },
+    home: {
+      ...current.home,
+      heroEyebrow: str(form, "home.heroEyebrow"),
+      heroTitle: str(form, "home.heroTitle") || current.home.heroTitle,
+      heroSubtitle: str(form, "home.heroSubtitle"),
+      heroImage,
+      stats: stats.length ? stats : current.home.stats,
+      story: str(form, "home.story"),
+    },
+    seo: {
+      title: str(form, "seo.title") || current.seo.title,
+      description: str(form, "seo.description") || current.seo.description,
+      keywords: str(form, "seo.keywords")
+        .split(",")
+        .map((k) => k.trim())
+        .filter(Boolean),
+    },
+  };
+  const parsed = settingsSchema.safeParse(next);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Some settings are invalid." };
+  await db()
+    .insert(s.settings)
+    .values({ tenantId: user.tenantId, data: parsed.data })
+    .onConflictDoUpdate({ target: s.settings.tenantId, set: { data: parsed.data, updatedAt: new Date() } });
+  updateTag(TAGS.settings);
+  return { ok: true, message: "Settings saved. The website is updated." };
+}
+
+// ---------- Team ----------
+
+const memberSchema = z.object({
+  name: z.string().trim().min(2),
+  email: z.email().transform((e) => e.toLowerCase()),
+  password: z.string().min(8, "Password must be at least 8 characters"),
+  role: z.enum(["owner", "manager", "kitchen"]),
+});
+
+export async function addMember(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireAdmin(["owner"]);
+  const parsed = memberSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const { name, email, password, role } = parsed.data;
+  try {
+    await db()
+      .insert(s.adminUsers)
+      .values({ tenantId: user.tenantId, name, email, role, passwordHash: await bcrypt.hash(password, 12) });
+  } catch {
+    return { error: "That email already has an account." };
+  }
+  return { ok: true, message: `${name} can now sign in.` };
+}
+
+export async function removeMember(id: string) {
+  const user = await requireAdmin(["owner"]);
+  if (id === user.id) return;
+  await db()
+    .delete(s.adminUsers)
+    .where(and(eq(s.adminUsers.id, id), eq(s.adminUsers.tenantId, user.tenantId)));
+  refresh();
+}
+
+export async function changePassword(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireAdmin();
+  const current = str(form, "current");
+  const next = str(form, "next");
+  if (next.length < 8) return { error: "New password must be at least 8 characters." };
+  const [row] = await db().select().from(s.adminUsers).where(eq(s.adminUsers.id, user.id));
+  if (!row || !(await bcrypt.compare(current, row.passwordHash))) return { error: "Current password is wrong." };
+  await db()
+    .update(s.adminUsers)
+    .set({ passwordHash: await bcrypt.hash(next, 12) })
+    .where(eq(s.adminUsers.id, user.id));
+  return { ok: true, message: "Password changed." };
+}
