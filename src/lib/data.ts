@@ -71,7 +71,7 @@ function seedMenu(): { categories: Category[]; items: Dish[] } {
     price: it.price,
     unit: it.unit,
     variants: it.variants ?? [],
-    imageUrl: null,
+    imageUrl: it.image ?? null,
     isVeg: it.isVeg ?? false,
     spiceLevel: it.spiceLevel ?? 0,
     tags: it.tags ?? [],
