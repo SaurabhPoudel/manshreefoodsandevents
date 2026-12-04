@@ -40,6 +40,10 @@ async function nextCounter(tenantId: string, name: string) {
   });
 }
 
+export async function nextEventNumber(tenantId: string, prefix = "EV") {
+  return `${prefix}-${await nextCounter(tenantId, "event")}`;
+}
+
 export async function nextOrderNumber(tenantId: string, prefix = "MS") {
   return `${prefix}-${await nextCounter(tenantId, "order")}`;
 }

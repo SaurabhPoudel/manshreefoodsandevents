@@ -442,6 +442,20 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
       billPrefix: str(form, "billing.billPrefix").replace(/[^\w-]/g, "").slice(0, 12),
       receiptFooter: str(form, "billing.receiptFooter").slice(0, 200),
     },
+    catering: {
+      eventTypes: (() => {
+        const list = String(form.get("catering.eventTypes") ?? "")
+          .split("\n")
+          .map((c) => c.trim().slice(0, 60))
+          .filter(Boolean)
+          .slice(0, 20);
+        return list.length ? [...new Set(list)] : current.catering.eventTypes;
+      })(),
+      minGuests: Math.max(1, Math.round(Number(str(form, "catering.minGuests")) || current.catering.minGuests)),
+      depositPercent: Math.min(100, Math.max(0, Math.round(Number(str(form, "catering.depositPercent")) || 0))),
+      quoteValidDays: Math.min(90, Math.max(1, Math.round(Number(str(form, "catering.quoteValidDays")) || current.catering.quoteValidDays))),
+      paymentNote: str(form, "catering.paymentNote").slice(0, 400),
+    },
     loyalty: {
       enabled: bool(form, "loyalty.enabled"),
       pointsPer100: Math.min(100, Math.max(0, Number(str(form, "loyalty.pointsPer100")) || 0)),

@@ -106,6 +106,23 @@ export const settingsSchema = z.object({
       qrCodes: z.array(z.object({ label: z.string(), imageUrl: z.string() })).default([]),
     })
     .prefault({}),
+  /** Catering and event bookings. */
+  catering: z
+    .object({
+      /** Event types customers pick from on the request form. */
+      eventTypes: z
+        .array(z.string())
+        .default(["Wedding", "Bratabandha", "Pasni (rice feeding)", "Birthday", "Office / corporate", "Puja / festival", "Other party"]),
+      /** Smallest party the form accepts. */
+      minGuests: z.number().int().min(1).default(10),
+      /** Advance asked to confirm a booking, as a percentage of the quote. */
+      depositPercent: z.number().int().min(0).max(100).default(30),
+      /** How long a quote stays valid. */
+      quoteValidDays: z.number().int().min(1).max(90).default(7),
+      /** Shown on the quote, e.g. bank account for the advance. */
+      paymentNote: z.string().default(""),
+    })
+    .prefault({}),
   /** Points for repeat customers, by phone number. Earned on completed sales, spent at the counter. */
   loyalty: z
     .object({

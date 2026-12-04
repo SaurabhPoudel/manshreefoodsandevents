@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gte, like, lt, or, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { REGION } from "@/lib/region";
+import { eventIncome } from "@/lib/events";
 
 export const EXPENSE_METHODS = {
   cash: "Cash",
@@ -136,15 +137,20 @@ export async function profitAndLoss(tenantId: string, start: Date, end: Date) {
     days.set(d.day, row);
   }
 
-  const profit = sales.total - exTotals.total;
+  const events = await eventIncome(tenantId, start, end);
+  const income = sales.total + events.total;
+  const profit = income - exTotals.total;
   return {
     sales,
+    /** Catering advances and payments received (refunds subtract). */
+    events,
+    income,
     bySource,
     outstanding,
     expenses: exTotals,
     byCategory,
     profit,
-    margin: sales.total > 0 ? Math.round((profit / sales.total) * 1000) / 10 : null,
+    margin: income > 0 ? Math.round((profit / income) * 1000) / 10 : null,
     days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)),
   };
 }
