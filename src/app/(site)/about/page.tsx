@@ -5,7 +5,7 @@ import { Ankhijhyal, Divider, Pagoda } from "@/components/site/motifs";
 
 export const metadata: Metadata = {
   title: "Our story",
-  description: "Manshree Foods & Events is a Pokhara cloud kitchen cooking traditional Newari recipes to order, for everyday meals, festivals and family celebrations.",
+  description: "Manshree Foods & Events cooks traditional Newari recipes to order in Pokhara, for everyday meals, festivals and family celebrations.",
   alternates: { canonical: "/about" },
 };
 

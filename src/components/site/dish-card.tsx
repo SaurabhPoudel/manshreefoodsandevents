@@ -52,7 +52,7 @@ export function DishCard({ dish, priority = false }: { dish: Dish; priority?: bo
         <div className="mt-auto flex items-end justify-between gap-3 pt-2">
           <p className="text-ink-900">
             {dish.variants.length > 1 && <span className="text-xs text-ink-500">from </span>}
-            <span className="font-display text-xl font-semibold">{npr(fromPrice)}</span>
+            <span className="font-display text-xl font-semibold whitespace-nowrap">{npr(fromPrice)}</span>
             {!dish.variants.length && <span className="text-xs text-ink-500"> / {dish.unit}</span>}
           </p>
           <AddToCart dish={dish} />

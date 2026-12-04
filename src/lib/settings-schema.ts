@@ -15,7 +15,7 @@ export const settingsSchema = z.object({
       description: z
         .string()
         .default(
-          "Authentic Newari and Nepali home-style food from a Pokhara cloud kitchen. Daily meals, festival specials, pre-orders, doorstep delivery and catering for parties and events.",
+          "Authentic Newari and Nepali home-style food, cooked fresh in Pokhara. Daily meals, festival specials, pre-orders, doorstep delivery and catering for parties and events.",
         ),
       logoUrl: z.string().default(""),
       colors: z
@@ -71,7 +71,7 @@ export const settingsSchema = z.object({
     .prefault({}),
   home: z
     .object({
-      heroEyebrow: z.string().default("Pokhara's Newari cloud kitchen"),
+      heroEyebrow: z.string().default("Authentic Newari food · Pokhara"),
       heroTitle: z.string().default("Authentic Newari flavours, cooked to order and delivered warm."),
       heroSubtitle: z
         .string()
@@ -112,7 +112,6 @@ export const settingsSchema = z.object({
           "Haluwa Swari",
           "Yomari",
           "Dashain food order",
-          "cloud kitchen Pokhara",
         ]),
     })
     .prefault({}),

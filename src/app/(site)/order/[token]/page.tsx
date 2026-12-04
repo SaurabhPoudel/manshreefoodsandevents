@@ -35,7 +35,7 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
   const done = order.status === "delivered" || order.status === "cancelled";
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-3xl" data-hide-wa>
       {!done && <AutoRefresh seconds={20} />}
       <div className="text-center">
         {sp.placed && !unpaidOnline && <p className="eyebrow">Thank you, {order.customerName.split(" ")[0]}!</p>}

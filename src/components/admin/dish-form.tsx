@@ -31,7 +31,7 @@ export function DishForm({ dish, categories }: { dish?: Dish; categories: { id: 
   const [preview, setPreview] = useState<string | null>(dish?.imageUrl ?? null);
 
   return (
-    <form action={action} className="grid gap-6 xl:grid-cols-[1fr_360px]">
+    <form action={action} className="grid gap-6 xl:grid-cols-[1fr_360px] [&>*]:min-w-0">
       <input type="hidden" name="id" value={dish?.id ?? ""} />
       <input type="hidden" name="imageUrl" value={dish?.imageUrl ?? ""} />
       <div className="space-y-6">

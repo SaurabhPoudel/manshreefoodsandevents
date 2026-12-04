@@ -18,7 +18,7 @@ async function Checkout() {
 
 export default function CheckoutPage() {
   return (
-    <div className="container-x py-12">
+    <div className="container-x py-12" data-hide-wa>
       <h1 className="h-display text-4xl sm:text-5xl">Checkout</h1>
       <Suspense fallback={<div className="mt-10 h-96 animate-pulse rounded-3xl bg-cream-200/60" />}>
         <Checkout />

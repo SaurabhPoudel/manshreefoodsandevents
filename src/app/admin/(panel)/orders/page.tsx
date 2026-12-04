@@ -23,7 +23,7 @@ async function Orders({ searchParams }: { searchParams: Promise<{ f?: string }> 
   return (
     <>
       <PageTitle title="Orders">Every order placed on the website, newest first.</PageTitle>
-      <div className="mb-6 flex gap-2">
+      <div className="mb-6 flex flex-wrap gap-2">
         {filters.map((x) => (
           <Link
             key={x.key}
@@ -34,7 +34,30 @@ async function Orders({ searchParams }: { searchParams: Promise<{ f?: string }> 
           </Link>
         ))}
       </div>
-      <div className="overflow-x-auto rounded-2xl bg-white shadow-soft ring-1 ring-maroon-900/5">
+      <ul className="space-y-3 md:hidden">
+        {orders.map((o) => (
+          <li key={o.id}>
+            <Link href={`/admin/orders/${o.id}`} className="block rounded-2xl bg-white p-4 shadow-soft ring-1 ring-maroon-900/5 active:bg-cream-50">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-maroon-700">{o.number}</p>
+                  <p className="text-xs text-ink-500">For {formatDateTime(o.scheduledFor)}</p>
+                </div>
+                <p className="font-semibold">{npr(o.total)}</p>
+              </div>
+              <p className="mt-2 text-sm">
+                {o.customerName} · <span className="text-ink-500">{o.phone}</span>
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Badge value={o.status} label={STATUS_LABELS[o.status]} />
+                <Badge value={o.paymentStatus} label={`${o.paymentMethod} ${o.paymentStatus}`} />
+              </div>
+            </Link>
+          </li>
+        ))}
+        {orders.length === 0 && <li className="rounded-2xl bg-white p-8 text-center text-ink-500">No orders here yet.</li>}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-2xl bg-white shadow-soft ring-1 ring-maroon-900/5 md:block">
         <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="border-b border-cream-200 text-ink-500">
             <tr>

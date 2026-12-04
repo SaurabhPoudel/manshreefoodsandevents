@@ -24,7 +24,7 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
       <PageTitle title={`Order ${order.number}`} actions={<OrderActions id={order.id} status={order.status} fulfilment={order.fulfilment} />}>
         Placed {formatDateTime(order.createdAt)} · <Link href="/admin/orders" className="text-maroon-600">Back to orders</Link>
       </PageTitle>
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid gap-6 lg:grid-cols-[1fr_360px] [&>*]:min-w-0">
         <Panel title="Items">
           <ul className="divide-y divide-cream-200">
             {items.map((i) => (
