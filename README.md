@@ -1,6 +1,6 @@
 # Manshree Foods & Events
 
-Website, online ordering and admin for **Manshree Foods & Events**, a Newari cloud kitchen and caterer in Pokhara. Built as a reusable, multi-tenant food-business platform: everything a client changes (menu, prices, delivery areas, hours, home page text, logo, reviews, FAQ, payments) lives in the database and is edited from `/admin`.
+Website, online ordering and admin for **Manshree Foods & Events**, a Newari food and catering business in Pokhara. Built as a reusable, multi-tenant food-business platform: everything a client changes (menu, prices, delivery areas, hours, home page text, logo, reviews, FAQ, payments) lives in the database and is edited from `/admin`.
 
 - `main` is production and deploys to https://manshreefoodsandevents.com
 - All work happens on `feature/*` branches and lands through pull requests. CI (lint, types, tests, build) runs on every PR.

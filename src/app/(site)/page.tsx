@@ -74,7 +74,7 @@ export default async function HomePage() {
                     fetchPriority="high"
                     className="absolute inset-x-0 top-8 mx-auto w-[74%] drop-shadow-[0_20px_40px_rgba(0,0,0,0.35)]"
                   />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-maroon-900 via-maroon-900/70 to-transparent p-8 pt-24 text-center">
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-maroon-900 via-maroon-900/70 to-transparent p-8 pt-24 pb-20 text-center">
                     <p className="font-display text-xl text-cream-100 italic">{brand.tagline}</p>
                   </div>
                 </>

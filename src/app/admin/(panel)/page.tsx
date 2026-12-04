@@ -44,7 +44,7 @@ async function Dashboard() {
         ))}
       </div>
 
-      <div className="mt-8 grid gap-8 xl:grid-cols-[1fr_340px]">
+      <div className="mt-8 grid gap-8 xl:grid-cols-[1fr_340px] [&>*]:min-w-0">
         <div>
           <h2 className="mb-4 font-display text-2xl font-semibold text-maroon-800">
             Active orders <span className="text-base text-ink-500">({active.length})</span>

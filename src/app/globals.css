@@ -85,6 +85,11 @@ body {
   outline-offset: 3px;
 }
 
+/* Pages with their own primary action (checkout, order tracking) hide the floating WhatsApp button. */
+body:has([data-hide-wa]) .wa-float {
+  display: none;
+}
+
 @utility container-x {
   @apply mx-auto w-full max-w-7xl px-5 sm:px-8;
 }

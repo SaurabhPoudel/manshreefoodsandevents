@@ -33,6 +33,36 @@ async function main() {
     .values({ tenantId, data: settingsSchema.parse({}) })
     .onDuplicateKeyUpdate({ set: { tenantId } }); // no-op when settings already exist
 
+  // One-time copy update: replace retired default wording, but only where the owner has not edited it.
+  const [current] = await db.select().from(s.settings).where(eq(s.settings.tenantId, tenantId));
+  if (current) {
+    const data = settingsSchema.parse(current.data);
+    const fresh = settingsSchema.parse({});
+    const retired = {
+      heroEyebrow: "Pokhara's Newari cloud kitchen",
+      description:
+        "Authentic Newari and Nepali home-style food from a Pokhara cloud kitchen. Daily meals, festival specials, pre-orders, doorstep delivery and catering for parties and events.",
+    };
+    let changed = false;
+    if (data.home.heroEyebrow === retired.heroEyebrow) {
+      data.home.heroEyebrow = fresh.home.heroEyebrow;
+      changed = true;
+    }
+    if (data.brand.description === retired.description) {
+      data.brand.description = fresh.brand.description;
+      changed = true;
+    }
+    const keywords = data.seo.keywords.filter((k) => k.toLowerCase() !== "cloud kitchen pokhara");
+    if (keywords.length !== data.seo.keywords.length) {
+      data.seo.keywords = keywords;
+      changed = true;
+    }
+    if (changed) {
+      await db.update(s.settings).set({ data, updatedAt: new Date() }).where(eq(s.settings.tenantId, tenantId));
+      console.log("Updated retired default wording in settings");
+    }
+  }
+
   const existingCats = await db.select().from(s.categories).where(eq(s.categories.tenantId, tenantId));
   if (existingCats.length === 0) {
     await db.insert(s.categories).values(seedCategories.map((c, i) => ({ ...c, tenantId, sort: i })));

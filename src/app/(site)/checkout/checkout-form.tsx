@@ -108,9 +108,9 @@ export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
   const err = (k: string) => fieldErrors[k] && <p className="mt-1 text-sm text-maroon-600">{fieldErrors[k]}</p>;
 
   return (
-    <form onSubmit={onSubmit} className="mt-10 grid gap-10 lg:grid-cols-[1fr_400px]" noValidate>
+    <form onSubmit={onSubmit} className="mt-10 grid gap-10 lg:grid-cols-[1fr_400px] [&>*]:min-w-0" noValidate>
       <div className="space-y-8">
-        <fieldset className="card space-y-5 p-6 sm:p-8">
+        <fieldset className="min-w-0 card space-y-5 p-6 sm:p-8">
           <legend className="sr-only">Your details</legend>
           <h2 className="font-display text-2xl font-semibold text-maroon-800">1. Your details</h2>
           <div className="grid gap-5 sm:grid-cols-2">
@@ -147,7 +147,7 @@ export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
           </div>
         </fieldset>
 
-        <fieldset className="card space-y-5 p-6 sm:p-8">
+        <fieldset className="min-w-0 card space-y-5 p-6 sm:p-8">
           <legend className="sr-only">Delivery</legend>
           <h2 className="font-display text-2xl font-semibold text-maroon-800">2. Delivery or pickup</h2>
           <div className="grid grid-cols-2 gap-3">
@@ -255,7 +255,7 @@ export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
           </div>
         </fieldset>
 
-        <fieldset className="card space-y-4 p-6 sm:p-8">
+        <fieldset className="min-w-0 card space-y-4 p-6 sm:p-8">
           <legend className="sr-only">Payment</legend>
           <h2 className="font-display text-2xl font-semibold text-maroon-800">3. Payment</h2>
           {methods.map((m) => (
