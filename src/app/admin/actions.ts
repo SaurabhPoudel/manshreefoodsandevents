@@ -12,6 +12,7 @@ import { getTenantId, TAGS } from "@/lib/data";
 import { parseSettings, settingsSchema } from "@/lib/settings-schema";
 import { slugify } from "@/lib/format";
 import type { OrderStatus } from "@/lib/orders";
+import { sendTelegram, telegramConfigured } from "@/lib/notify";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | undefined;
 
@@ -37,7 +38,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   const ok = await bcrypt.compare(password, user?.passwordHash ?? "$2b$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv");
   if (!user || !ok) return { error: "Wrong email or password." };
   await createSession(user);
-  redirect("/admin");
+  redirect(user.role === "kitchen" ? "/admin/kitchen" : "/admin");
 }
 
 export async function logout() {
@@ -433,4 +434,20 @@ export async function changePassword(_: FormState, form: FormData): Promise<Form
     .set({ passwordHash: await bcrypt.hash(next, 12) })
     .where(eq(s.adminUsers.id, user.id));
   return { ok: true, message: "Password changed." };
+}
+
+// ---------- Alerts ----------
+
+export async function sendTestAlert(): Promise<FormState> {
+  await requireAdmin(MANAGERS);
+  if (!telegramConfigured()) {
+    return { error: "Telegram is not set up yet. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Hostinger, then restart the app." };
+  }
+  try {
+    await sendTelegram("🔔 Test alert from your website. New orders will show up here.");
+    return { ok: true, message: "Sent. Check the kitchen Telegram group." };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    return { error: msg.startsWith("Telegram said") ? msg : "Could not reach Telegram from the server. Check the bot token and try again." };
+  }
 }

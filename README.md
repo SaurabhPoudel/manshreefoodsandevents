@@ -78,6 +78,11 @@ Leave Khalti or eSewa keys empty to hide that payment option; cash on delivery a
 4. Delivery areas: set the real areas, fees and minimum orders.
 5. Submit `https://manshreefoodsandevents.com/sitemap.xml` in Google Search Console and create/claim the Google Business Profile.
 
+### Kitchen alerts
+
+- **Kitchen screen:** open `/admin/kitchen` on a phone or tablet in the kitchen and tap Start. It refreshes every 10 seconds, rings loudly until a new order is accepted, keeps the screen awake and warns when the internet drops. Give kitchen staff a **Kitchen** login (Team page); they land straight on this screen.
+- **Telegram:** create a bot with @BotFather, add it to the kitchen's Telegram group, send one message in the group, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy the group's `chat.id` (starts with `-100`). Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in Hostinger, restart, and press **Send a test alert** in Site settings.
+
 ### Updating
 
 Every merge into `main` redeploys automatically (hPanel > Auto-deployment). Changes to `NEXT_PUBLIC_*` variables need a redeploy; other variables need an app restart.
