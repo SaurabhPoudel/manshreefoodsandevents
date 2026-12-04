@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { Bike, Loader2, Lock, Store } from "lucide-react";
 import { useCart } from "@/components/cart/cart-context";
 import { buildSlots, type Slot } from "@/lib/slots";
-import { npr } from "@/lib/format";
+import { npr, telHref } from "@/lib/format";
 import type { SiteSettings } from "@/lib/settings-schema";
 import type { Zone } from "@/lib/types";
 import { submitOrder } from "./actions";
@@ -42,6 +42,7 @@ export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
     slot: "",
     notes: "",
     paymentMethod: (methods[0] ?? "cod") as "cod" | "khalti" | "esewa",
+    marketingOptIn: false,
   });
 
   useEffect(() => {
@@ -98,7 +99,7 @@ export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
     return (
       <div className="card mt-10 p-12 text-center">
         <p className="text-lg text-ink-700">We are not taking online orders right now.</p>
-        <a href={`tel:+977${phone}`} className="btn-primary mt-6">
+        <a href={telHref(phone)} className="btn-primary mt-6">
           Call {phone}
         </a>
       </div>
@@ -144,6 +145,17 @@ export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
               <input id="email" type="email" className="input" autoComplete="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
               {err("email")}
             </div>
+            <label className="flex items-start gap-3 text-sm text-ink-700 sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={form.marketingOptIn}
+                onChange={(e) => set("marketingOptIn", e.target.checked)}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-maroon-600"
+              />
+              <span>
+                Send me festival specials and offers by SMS, WhatsApp or email. <span className="text-ink-500">Optional. You can unsubscribe any time.</span>
+              </span>
+            </label>
           </div>
         </fieldset>
 

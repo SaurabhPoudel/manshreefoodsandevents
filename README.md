@@ -98,6 +98,14 @@ Every merge into `main` redeploys automatically (hPanel > Auto-deployment). Chan
 | `npm run db:generate` | create a migration after editing `src/db/schema.ts` |
 | `npm run db:setup` | migrate and seed by hand |
 
+## Customers and marketing
+
+- Every order creates or updates a customer (by phone) with order count, spend and last order. Admin → **Customers** has segments (subscribed, regulars, lapsed 30+ days, ordered once), search, staff notes and full order history.
+- Checkout has an optional, unticked **offers** box. Consent is stored with its time; staff can withdraw it but never grant it.
+- **Export for marketing** gives a CSV of subscribed customers only, each with a personal unsubscribe link to put in every message. Unsubscribing takes one tap and is recorded.
+- Customers can **Order this again** from their order page (today's prices; dishes no longer on the menu are skipped).
+- Cancelling an order always needs a reason (presets editable in Site settings). The customer sees it, the kitchen gets a Telegram alert, and the dashboard shows cancellations, lost value and top reasons for the last 30 days.
+
 ## Reusing for another client
 
-Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), then brand it entirely from `/admin`.
+Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), set the region variables in `.env.example` (time zone, currency, phone format), then brand it entirely from `/admin`.

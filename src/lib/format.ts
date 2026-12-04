@@ -1,5 +1,8 @@
+import { REGION } from "./region";
+
+/** Formats a whole-unit price in the deployment's currency, e.g. "Rs 1,000". */
 export function npr(amount: number) {
-  return `Rs ${amount.toLocaleString("en-IN")}`;
+  return `${REGION.currencySymbol} ${amount.toLocaleString(REGION.numberLocale)}`;
 }
 
 export function siteUrl(path = "") {
@@ -17,7 +20,8 @@ export function slugify(value: string) {
     .replace(/-+/g, "-");
 }
 
-export const NEPAL_TZ = "Asia/Kathmandu";
+/** @deprecated use REGION.timeZone */
+export const NEPAL_TZ = REGION.timeZone;
 
 export function formatDateTime(d: Date | string | null | undefined) {
   if (!d) return "";
@@ -34,4 +38,9 @@ export function formatDateTime(d: Date | string | null | undefined) {
 export function waLink(number: string, text?: string) {
   const n = number.replace(/\D/g, "");
   return `https://wa.me/${n}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
+}
+
+/** tel: link with the deployment's country code, for numbers stored without it. */
+export function telHref(localNumber: string) {
+  return `tel:+${REGION.phoneCountryCode}${localNumber.replace(/\D/g, "")}`;
 }

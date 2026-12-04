@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
-import { getFaqs } from "@/lib/data";
+import { getFaqs, getSettings } from "@/lib/data";
 import { JsonLd, faqJsonLd } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Frequently asked questions",
-  description: "Delivery areas, ordering times, payment with Khalti and eSewa, bulk and party orders: answers to common questions about Manshree Foods & Events in Pokhara.",
-  alternates: { canonical: "/faq" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { brand, contact } = await getSettings();
+  return {
+    title: "Frequently asked questions",
+    description: `Delivery areas, ordering times, payments, bulk and party orders: answers to common questions about ${brand.name} in ${contact.city}.`,
+    alternates: { canonical: "/faq" },
+  };
+}
 
 export default async function FaqPage() {
   const faqs = await getFaqs();

@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChefHat, ClipboardList, ExternalLink, FolderTree, LayoutDashboard, MapPinned, MessageSquareQuote, Settings, UtensilsCrossed, Users } from "lucide-react";
+import { ChefHat, ClipboardList, Contact, ExternalLink, FolderTree, LayoutDashboard, MapPinned, MessageSquareQuote, Settings, UtensilsCrossed, Users } from "lucide-react";
 
 const items = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
   { href: "/admin/kitchen", label: "Kitchen screen", icon: ChefHat },
+  { href: "/admin/customers", label: "Customers", icon: Contact },
   { href: "/admin/menu", label: "Menu", icon: UtensilsCrossed },
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
   { href: "/admin/zones", label: "Delivery areas", icon: MapPinned },

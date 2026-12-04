@@ -1,13 +1,15 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { REGION } from "@/lib/region";
+import { and, asc, desc, eq, gte, inArray, like as sqlLike, lt, or, sql } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 
 export const ACTIVE_STATUSES = ["new", "confirmed", "preparing", "ready", "out_for_delivery"] as const;
 
 /** Start of "today" in Nepal time, as a UTC Date. */
 export function nepalDayStart(nowMs: number, daysAgo = 0) {
-  const nepal = new Date(nowMs + 345 * 60_000);
-  return new Date(Date.UTC(nepal.getUTCFullYear(), nepal.getUTCMonth(), nepal.getUTCDate() - daysAgo) - 345 * 60_000);
+  const off = REGION.utcOffsetMinutes;
+  const local = new Date(nowMs + off * 60_000);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysAgo) - off * 60_000);
 }
 
 export async function dashboardStats(tenantId: string, nowMs: number) {
@@ -69,7 +71,7 @@ export async function listOrders(tenantId: string, opts: { statuses?: string[]; 
 export async function prepSheet(tenantId: string) {
   return db()
     .select({
-      day: sql<string>`date_format(date_add(${s.orders.scheduledFor}, interval 345 minute), '%Y-%m-%d')` /* Nepal is UTC+05:45 with no DST; avoids needing MySQL time zone tables */,
+      day: sql<string>`date_format(date_add(${s.orders.scheduledFor}, interval ${sql.raw(String(REGION.utcOffsetMinutes))} minute), '%Y-%m-%d')` /* fixed local offset; avoids needing MySQL time zone tables */,
       name: s.orderItems.name,
       variant: s.orderItems.variant,
       qty: sql<number>`sum(${s.orderItems.quantity})`.mapWith(Number),
@@ -96,4 +98,95 @@ export async function kitchenOrders(tenantId: string) {
   return all
     .filter((o) => o.paymentMethod === "cod" || o.paymentStatus === "paid")
     .sort((a, b) => (a.scheduledFor?.getTime() ?? a.createdAt.getTime()) - (b.scheduledFor?.getTime() ?? b.createdAt.getTime()));
+}
+
+/** Cancellations over the last `days` days: how many, share of all orders, top reasons and the latest few. */
+export async function cancellationStats(tenantId: string, nowMs: number, days = 30) {
+  const since = nepalDayStart(nowMs, days - 1);
+  const scope = and(eq(s.orders.tenantId, tenantId), gte(s.orders.createdAt, since));
+  const [totals] = await db()
+    .select({
+      all: sql<number>`count(*)`.mapWith(Number),
+      cancelled: sql<number>`sum(case when ${s.orders.status} = 'cancelled' then 1 else 0 end)`.mapWith(Number),
+      lost: sql<number>`coalesce(sum(case when ${s.orders.status} = 'cancelled' then ${s.orders.total} else 0 end), 0)`.mapWith(Number),
+    })
+    .from(s.orders)
+    .where(scope);
+  const reasons = await db()
+    .select({ reason: s.orders.cancelReason, count: sql<number>`count(*)`.mapWith(Number) })
+    .from(s.orders)
+    .where(and(scope, eq(s.orders.status, "cancelled")))
+    .groupBy(s.orders.cancelReason)
+    .orderBy(desc(sql`count(*)`))
+    .limit(6);
+  const recent = await db()
+    .select({
+      id: s.orders.id,
+      number: s.orders.number,
+      customerName: s.orders.customerName,
+      total: s.orders.total,
+      cancelReason: s.orders.cancelReason,
+      cancelledBy: s.orders.cancelledBy,
+      cancelledAt: s.orders.cancelledAt,
+    })
+    .from(s.orders)
+    .where(and(scope, eq(s.orders.status, "cancelled")))
+    .orderBy(desc(s.orders.cancelledAt))
+    .limit(5);
+  const all = totals?.all ?? 0;
+  const cancelled = totals?.cancelled ?? 0;
+  return { days, all, cancelled, lost: totals?.lost ?? 0, rate: all ? cancelled / all : 0, reasons, recent };
+}
+
+export const CUSTOMER_SEGMENTS = {
+  all: "Everyone",
+  subscribed: "Subscribed to offers",
+  regulars: "Regulars (3+ orders)",
+  lapsed: "Not ordered in 30+ days",
+  first: "Ordered once",
+} as const;
+export type CustomerSegment = keyof typeof CUSTOMER_SEGMENTS;
+
+export async function listCustomers(tenantId: string, opts: { segment?: string; q?: string; limit?: number } = {}) {
+  const where = [eq(s.customers.tenantId, tenantId)];
+  const monthAgo = new Date(Date.now() - 30 * 86_400_000);
+  switch (opts.segment) {
+    case "subscribed":
+      where.push(eq(s.customers.marketingOptIn, true));
+      break;
+    case "regulars":
+      where.push(gte(s.customers.orderCount, 3));
+      break;
+    case "lapsed":
+      where.push(lt(s.customers.lastOrderAt, monthAgo));
+      break;
+    case "first":
+      where.push(eq(s.customers.orderCount, 1));
+      break;
+  }
+  const q = opts.q?.trim();
+  if (q) {
+    const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+    where.push(or(sqlLike(s.customers.name, like), sqlLike(s.customers.phone, like), sqlLike(s.customers.email, like))!);
+  }
+  return db()
+    .select()
+    .from(s.customers)
+    .where(and(...where))
+    .orderBy(desc(s.customers.lastOrderAt))
+    .limit(opts.limit ?? 500);
+}
+
+export async function customerStats(tenantId: string) {
+  const monthAgo = new Date(Date.now() - 30 * 86_400_000);
+  const [row] = await db()
+    .select({
+      total: sql<number>`count(*)`.mapWith(Number),
+      subscribed: sql<number>`sum(${s.customers.marketingOptIn})`.mapWith(Number),
+      repeat: sql<number>`sum(${s.customers.orderCount} >= 2)`.mapWith(Number),
+      lapsed: sql<number>`sum(${s.customers.lastOrderAt} < ${monthAgo})`.mapWith(Number),
+    })
+    .from(s.customers)
+    .where(eq(s.customers.tenantId, tenantId));
+  return { total: row?.total ?? 0, subscribed: row?.subscribed ?? 0, repeat: row?.repeat ?? 0, lapsed: row?.lapsed ?? 0 };
 }

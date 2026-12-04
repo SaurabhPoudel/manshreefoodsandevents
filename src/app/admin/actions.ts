@@ -12,7 +12,10 @@ import { getTenantId, TAGS } from "@/lib/data";
 import { parseSettings, settingsSchema } from "@/lib/settings-schema";
 import { slugify } from "@/lib/format";
 import type { OrderStatus } from "@/lib/orders";
-import { sendTelegram, telegramConfigured } from "@/lib/notify";
+import { notifyStaff, sendTelegram, telegramConfigured } from "@/lib/notify";
+import { countOrderForCustomer } from "@/lib/customers";
+import { toSummary } from "@/lib/orders";
+import { after } from "next/server";
 import { clientIp, hit, reset } from "@/lib/security/rate-limit";
 import { sniffImage } from "@/lib/security/image";
 import { safeUrl } from "@/lib/security/url";
@@ -65,12 +68,38 @@ const statuses = ["new", "confirmed", "preparing", "ready", "out_for_delivery", 
 
 export async function setOrderStatus(orderId: string, status: OrderStatus) {
   const user = await requireAdmin();
-  if (!statuses.includes(status)) return;
+  // Cancelling always goes through cancelOrder so a reason is recorded.
+  if (!statuses.includes(status) || status === "cancelled") return;
   await db()
     .update(s.orders)
     .set({ status, updatedAt: new Date() })
     .where(and(eq(s.orders.id, orderId), eq(s.orders.tenantId, user.tenantId)));
   refresh();
+}
+
+/** Cancels an order with a required reason; the customer sees it on their tracking page. */
+export async function cancelOrder(orderId: string, reason: string): Promise<FormState> {
+  const user = await requireAdmin();
+  const why = reason.trim().slice(0, 255);
+  if (why.length < 3) return { error: "Please give a reason for cancelling." };
+  const [order] = await db()
+    .select()
+    .from(s.orders)
+    .where(and(eq(s.orders.id, orderId), eq(s.orders.tenantId, user.tenantId)));
+  if (!order) return { error: "Order not found." };
+  if (order.status === "cancelled") return { ok: true, message: "Already cancelled." };
+  if (order.status === "delivered") return { error: "Delivered orders cannot be cancelled." };
+  const [result] = await db()
+    .update(s.orders)
+    .set({ status: "cancelled", cancelReason: why, cancelledAt: new Date(), cancelledBy: user.name, updatedAt: new Date() })
+    .where(and(eq(s.orders.id, orderId), ne(s.orders.status, "cancelled")));
+  if (result.affectedRows > 0 && (order.paymentMethod === "cod" || order.paymentStatus === "paid")) {
+    await countOrderForCustomer(db(), order, -1);
+  }
+  const items = await db().select().from(s.orderItems).where(eq(s.orderItems.orderId, orderId));
+  after(() => notifyStaff("cancelled", { ...toSummary(order, items), cancelReason: why, cancelledBy: user.name }));
+  refresh();
+  return { ok: true, message: "Order cancelled." };
 }
 
 export async function setOrderPaid(orderId: string) {
@@ -377,6 +406,14 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
       khaltiEnabled: bool(form, "ordering.khaltiEnabled"),
       esewaEnabled: bool(form, "ordering.esewaEnabled"),
       notice: str(form, "ordering.notice"),
+      cancelReasons: (() => {
+        const list = String(form.get("ordering.cancelReasons") ?? "")
+          .split("\n")
+          .map((r) => r.trim().slice(0, 120))
+          .filter(Boolean)
+          .slice(0, 12);
+        return list.length ? list : current.ordering.cancelReasons;
+      })(),
     },
     home: {
       ...current.home,
@@ -471,4 +508,25 @@ export async function sendTestAlert(): Promise<FormState> {
     const msg = err instanceof Error ? err.message : "";
     return { error: msg.startsWith("Telegram said") ? msg : "Could not reach Telegram from the server. Check the bot token and try again." };
   }
+}
+
+// ---------- Customers ----------
+
+export async function saveCustomerNotes(customerId: string, form: FormData): Promise<void> {
+  const user = await requireAdmin(MANAGERS);
+  await db()
+    .update(s.customers)
+    .set({ notes: str(form, "notes").slice(0, 2000) || null, updatedAt: new Date() })
+    .where(and(eq(s.customers.id, customerId), eq(s.customers.tenantId, user.tenantId)));
+  refresh();
+}
+
+/** Staff can only withdraw consent; customers give it themselves at checkout. */
+export async function unsubscribeCustomer(customerId: string): Promise<void> {
+  const user = await requireAdmin(MANAGERS);
+  await db()
+    .update(s.customers)
+    .set({ marketingOptIn: false, optOutAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(s.customers.id, customerId), eq(s.customers.tenantId, user.tenantId)));
+  refresh();
 }

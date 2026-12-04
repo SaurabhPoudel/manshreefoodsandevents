@@ -14,11 +14,18 @@ export type OrderSummary = {
   paymentStatus: string;
   items: { name: string; variant: string | null; quantity: number }[];
   notes: string | null;
+  cancelReason?: string | null;
+  cancelledBy?: string | null;
 };
 
 /** Sends staff alerts for new and paid orders. Every channel is optional and failures never block the order. */
-export async function notifyStaff(event: "new" | "paid", o: OrderSummary) {
-  const heading = event === "new" ? `🛎 New order ${o.number}` : `✅ Payment received for ${o.number}`;
+export async function notifyStaff(event: "new" | "paid" | "cancelled", o: OrderSummary) {
+  const heading =
+    event === "new"
+      ? `🛎 New order ${o.number}`
+      : event === "paid"
+        ? `✅ Payment received for ${o.number}`
+        : `❌ Order ${o.number} cancelled${o.cancelledBy ? ` by ${o.cancelledBy}` : ""}: ${o.cancelReason ?? "no reason"}`;
   const lines = [
     heading,
     `${o.customerName} · ${o.phone}`,

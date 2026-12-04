@@ -3,11 +3,14 @@ import Link from "next/link";
 import { getSettings } from "@/lib/data";
 import { Ankhijhyal, Divider, Pagoda } from "@/components/site/motifs";
 
-export const metadata: Metadata = {
-  title: "Our story",
-  description: "Manshree Foods & Events cooks traditional Newari recipes to order in Pokhara, for everyday meals, festivals and family celebrations.",
-  alternates: { canonical: "/about" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { brand, contact } = await getSettings();
+  return {
+    title: "Our story",
+    description: `${brand.name} cooks traditional recipes to order in ${contact.city}, for everyday meals, festivals and family celebrations.`,
+    alternates: { canonical: "/about" },
+  };
+}
 
 export default async function AboutPage() {
   const { brand, home } = await getSettings();

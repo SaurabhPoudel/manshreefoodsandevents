@@ -6,6 +6,7 @@ import { db, schema as s } from "@/db";
 import { placeOrder, startPayment, type CheckoutInput, type CheckoutResult } from "@/lib/checkout";
 import { getOrderByToken, toSummary } from "@/lib/orders";
 import { notifyStaff } from "@/lib/notify";
+import { countOrderForCustomer } from "@/lib/customers";
 import { paymentAvailability } from "@/lib/checkout";
 import { clientIp, hit } from "@/lib/security/rate-limit";
 
@@ -42,6 +43,9 @@ export async function retryPayment(token: string, method: "cod" | "khalti" | "es
     .set({ paymentMethod: method, paymentStatus: "pending", updatedAt: new Date() })
     .where(eq(s.orders.id, order.id));
   const [updated] = await db().select().from(s.orders).where(eq(s.orders.id, order.id));
+  // Cash orders are counted on the customer straight away, online ones only once paid.
+  if (order.paymentMethod !== "cod" && method === "cod") await countOrderForCustomer(db(), updated, 1);
+  if (order.paymentMethod === "cod" && method !== "cod") await countOrderForCustomer(db(), updated, -1);
   if (method === "cod") after(() => notifyStaff("new", toSummary(updated, items)));
   return startPayment(updated);
 }

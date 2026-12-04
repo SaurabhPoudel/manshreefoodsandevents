@@ -5,10 +5,10 @@ import { connection } from "next/server";
 import { CheckCircle2, ChefHat, Circle, Clock, MapPin, PackageCheck, Phone, Truck } from "lucide-react";
 import { hasDatabase } from "@/db";
 import { getOrderByToken, STATUS_LABELS, type OrderStatus } from "@/lib/orders";
-import { getSettings } from "@/lib/data";
+import { getMenu, getSettings } from "@/lib/data";
 import { paymentAvailability } from "@/lib/checkout";
-import { formatDateTime, npr, waLink } from "@/lib/format";
-import { AutoRefresh, PaymentRetry } from "./order-client";
+import { formatDateTime, npr, telHref, waLink } from "@/lib/format";
+import { AutoRefresh, PaymentRetry, ReorderButton, type ReorderLine } from "./order-client";
 
 export const metadata: Metadata = { title: "Your order", robots: { index: false } };
 
@@ -27,7 +27,16 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
   const found = await getOrderByToken(token);
   if (!found) notFound();
   const { order, items } = found;
-  const [{ contact }, payments] = await Promise.all([getSettings(), paymentAvailability()]);
+  const [{ contact }, payments, menu] = await Promise.all([getSettings(), paymentAvailability(), getMenu()]);
+  // "Order again" uses today's menu and prices; dishes that are gone or sold out are skipped.
+  const reorder: ReorderLine[] = [];
+  for (const i of items) {
+    const dish = menu.items.find((d) => d.id === i.menuItemId && d.isAvailable);
+    if (!dish) continue;
+    const variant = i.variant ? dish.variants.find((v) => v.name === i.variant) : null;
+    if (i.variant && !variant) continue;
+    reorder.push({ id: dish.id, slug: dish.slug, name: dish.name, variant: variant?.name ?? null, price: variant?.price ?? dish.price, qty: i.quantity });
+  }
 
   const steps = order.fulfilment === "pickup" ? flow.map((f) => (f.key === "out_for_delivery" ? { ...f, key: "ready" as OrderStatus } : f)) : flow;
   const currentIdx = steps.findIndex((f) => f.key === order.status);
@@ -57,7 +66,11 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
       )}
 
       {order.status === "cancelled" ? (
-        <p className="card mt-10 p-6 text-center text-maroon-700">This order was cancelled. Please contact us if you have questions.</p>
+        <div className="card mt-10 p-6 text-center">
+          <p className="font-display text-xl font-semibold text-maroon-700">This order was cancelled</p>
+          {order.cancelReason && <p className="mt-2 text-ink-700">Reason: {order.cancelReason}</p>}
+          <p className="mt-2 text-sm text-ink-500">Sorry about that. Please call or WhatsApp us if you have any questions.</p>
+        </div>
       ) : (
         <ol className="card mt-10 grid grid-cols-5 gap-2 p-6" aria-label="Order progress">
           {steps.map((st, i) => {
@@ -118,9 +131,10 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
           </p>
         )}
       </div>
+      {done && <ReorderButton lines={reorder} skipped={items.length - reorder.length} />}
 
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <a href={`tel:+977${contact.phones[0]}`} className="btn-ghost">
+        <a href={telHref(contact.phones[0])} className="btn-ghost">
           <Phone className="h-4 w-4" /> Call {contact.phones[0]}
         </a>
         <a href={waLink(contact.whatsapp, `Hi! About my order ${order.number}`)} className="btn-ghost">

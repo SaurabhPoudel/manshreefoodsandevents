@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { Clock, MapPin, MessageCircle, Phone } from "lucide-react";
 import { getSettings, getZones } from "@/lib/data";
-import { npr, waLink } from "@/lib/format";
+import { npr, telHref, waLink } from "@/lib/format";
 
-export const metadata: Metadata = {
-  title: "Contact & delivery areas",
-  description: "Call, WhatsApp or order online. Delivery areas and fees across Pokhara, opening hours and order cut-off times for Manshree Foods & Events.",
-  alternates: { canonical: "/contact" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { brand, contact } = await getSettings();
+  return {
+    title: "Contact & delivery areas",
+    description: `Call, WhatsApp or order online. Delivery areas and fees across ${contact.city}, opening hours and order cut-off times for ${brand.name}.`,
+    alternates: { canonical: "/contact" },
+  };
+}
 
 export default async function ContactPage() {
   const [{ contact, hours, ordering }, zones] = await Promise.all([getSettings(), getZones()]);
@@ -19,7 +22,7 @@ export default async function ContactPage() {
         <div className="card space-y-5 p-8">
           <h2 className="font-display text-2xl font-semibold text-maroon-800">Talk to us</h2>
           {contact.phones.map((p) => (
-            <a key={p} href={`tel:+977${p}`} className="flex items-center gap-3 text-lg text-ink-700 hover:text-maroon-600">
+            <a key={p} href={telHref(p)} className="flex items-center gap-3 text-lg text-ink-700 hover:text-maroon-600">
               <Phone className="h-5 w-5 text-brass-500" /> {p}
             </a>
           ))}

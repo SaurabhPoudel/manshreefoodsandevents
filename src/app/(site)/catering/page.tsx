@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Building2, Flower2, Heart, Users } from "lucide-react";
 import { getMenu, getSettings } from "@/lib/data";
 import { DishCard } from "@/components/site/dish-card";
-import { waLink } from "@/lib/format";
+import { telHref, waLink } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "Catering & events in Pokhara",
@@ -29,7 +29,7 @@ export default async function CateringPage() {
             <a href={waLink(contact.whatsapp, quoteText)} className="btn-brass px-8 py-4 text-base">
               Request a quote on WhatsApp
             </a>
-            <a href={`tel:+977${contact.phones[0]}`} className="btn border border-cream-50/30 px-8 py-4 text-base text-cream-50 hover:bg-cream-50/10">
+            <a href={telHref(contact.phones[0])} className="btn border border-cream-50/30 px-8 py-4 text-base text-cream-50 hover:bg-cream-50/10">
               Call {contact.phones[0]}
             </a>
           </div>
