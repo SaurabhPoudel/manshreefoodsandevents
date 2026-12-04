@@ -110,7 +110,7 @@ export const settingsSchema = z.object({
       description: z
         .string()
         .default(
-          "Order authentic Newari and Nepali food online in Pokhara. Choila, Haluwa Swari, Sel Roti, Yomari, festival rotis and party catering. Pre-orders and doorstep delivery. Pay with Khalti, eSewa or cash.",
+          "Order authentic Newari food online in Pokhara. Samaybaji, Choila, Bara, Chatamari, Yomari, Sel Roti and Mo:Mo, plus catering for parties and Newari traditional events. Pre-orders and doorstep delivery.",
         ),
       keywords: z
         .array(z.string())

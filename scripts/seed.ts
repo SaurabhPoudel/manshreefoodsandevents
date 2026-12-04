@@ -1,9 +1,17 @@
 import { drizzle } from "drizzle-orm/mysql2";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import * as s from "../src/db/schema";
-import { seedCategories, seedItems, seedZones, seedTestimonials, seedFaqs } from "../src/db/seed-data";
+import {
+  seedCategories,
+  seedItems,
+  seedZones,
+  seedTestimonials,
+  seedFaqs,
+  retiredSeedSlugs,
+  SEED_MENU_VERSION,
+} from "../src/db/seed-data";
 import { settingsSchema } from "../src/lib/settings-schema";
 
 /**
@@ -52,6 +60,12 @@ async function main() {
       data.brand.description = fresh.brand.description;
       changed = true;
     }
+    const retiredSeoDescription =
+      "Order authentic Newari and Nepali food online in Pokhara. Choila, Haluwa Swari, Sel Roti, Yomari, festival rotis and party catering. Pre-orders and doorstep delivery. Pay with Khalti, eSewa or cash.";
+    if (data.seo.description === retiredSeoDescription) {
+      data.seo.description = fresh.seo.description;
+      changed = true;
+    }
     const keywords = data.seo.keywords.filter((k) => k.toLowerCase() !== "cloud kitchen pokhara");
     if (keywords.length !== data.seo.keywords.length) {
       data.seo.keywords = keywords;
@@ -63,18 +77,29 @@ async function main() {
     }
   }
 
+  // Starter menu. A fresh install gets it in full. An install on an older starter menu is upgraded
+  // once: starter dishes are updated by slug (photos kept), retired starter dishes are removed, and
+  // dishes the owner added themselves are never touched.
+  const versionKey = "seed_menu_version";
+  const [version] = await db
+    .select()
+    .from(s.counters)
+    .where(and(eq(s.counters.tenantId, tenantId), eq(s.counters.name, versionKey)));
   const existingCats = await db.select().from(s.categories).where(eq(s.categories.tenantId, tenantId));
-  if (existingCats.length === 0) {
-    await db.insert(s.categories).values(seedCategories.map((c, i) => ({ ...c, tenantId, sort: i })));
+  if (existingCats.length === 0 || (version?.value ?? 1) < SEED_MENU_VERSION) {
+    for (const [i, c] of seedCategories.entries()) {
+      await db
+        .insert(s.categories)
+        .values({ ...c, tenantId, sort: i })
+        .onDuplicateKeyUpdate({ set: { name: c.name, nameNe: c.nameNe ?? null, description: c.description, sort: i, active: true } });
+    }
     const cats = await db.select().from(s.categories).where(eq(s.categories.tenantId, tenantId));
     const bySlug = new Map(cats.map((c) => [c.slug, c.id]));
-    await db.insert(s.menuItems).values(
-      seedItems.map((it, i) => ({
-        tenantId,
+    for (const [i, it] of seedItems.entries()) {
+      const row = {
         categoryId: bySlug.get(it.category) ?? null,
-        slug: it.slug,
         name: it.name,
-        nameNe: it.nameNe,
+        nameNe: it.nameNe ?? null,
         description: it.description,
         price: it.price,
         unit: it.unit,
@@ -86,9 +111,27 @@ async function main() {
         isAvailable: it.isAvailable ?? true,
         isFestival: it.isFestival ?? false,
         sort: i,
-      })),
-    );
-    console.log(`Seeded ${cats.length} categories and ${seedItems.length} dishes`);
+      };
+      await db
+        .insert(s.menuItems)
+        .values({ ...row, tenantId, slug: it.slug })
+        .onDuplicateKeyUpdate({ set: { ...row, updatedAt: new Date() } });
+    }
+    // Retired starter dishes: delete the untouched ones, hide any the owner gave a photo.
+    const retired = and(eq(s.menuItems.tenantId, tenantId), inArray(s.menuItems.slug, retiredSeedSlugs.items));
+    await db.delete(s.menuItems).where(and(retired, isNull(s.menuItems.imageUrl)));
+    await db.update(s.menuItems).set({ isAvailable: false }).where(retired);
+    for (const slug of retiredSeedSlugs.categories) {
+      const id = bySlug.get(slug);
+      if (!id) continue;
+      const [left] = await db.select({ id: s.menuItems.id }).from(s.menuItems).where(eq(s.menuItems.categoryId, id)).limit(1);
+      if (!left) await db.delete(s.categories).where(eq(s.categories.id, id));
+    }
+    await db
+      .insert(s.counters)
+      .values({ tenantId, name: versionKey, value: SEED_MENU_VERSION })
+      .onDuplicateKeyUpdate({ set: { value: SEED_MENU_VERSION } });
+    console.log(`Starter menu at version ${SEED_MENU_VERSION}: ${seedCategories.length} categories, ${seedItems.length} dishes`);
   }
 
   const zones = await db.select().from(s.deliveryZones).where(eq(s.deliveryZones.tenantId, tenantId));

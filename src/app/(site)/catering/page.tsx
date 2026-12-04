@@ -53,8 +53,8 @@ export default async function CateringPage() {
       </section>
       {party.length > 0 && (
         <section className="container-x pb-10">
-          <h2 className="h-display text-3xl">Order party packs online</h2>
-          <p className="mt-2 text-ink-500">Fixed-size party orders you can book right now. For anything bigger, request a quote.</p>
+          <h2 className="h-display text-3xl">Event menus</h2>
+          <p className="mt-2 text-ink-500">Per-person menus for parties and events. Order online with the number of guests as the quantity, or request a quote for a custom menu.</p>
           <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {party.map((d) => (
               <DishCard key={d.id} dish={d} />

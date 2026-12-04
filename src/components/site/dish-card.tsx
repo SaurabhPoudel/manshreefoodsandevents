@@ -49,9 +49,9 @@ export function DishCard({ dish, priority = false }: { dish: Dish; priority?: bo
           {dish.nameNe && <p className="font-nepali text-sm text-ink-500">{dish.nameNe}</p>}
         </div>
         <p className="line-clamp-2 text-sm leading-relaxed text-ink-500">{dish.description}</p>
-        <div className="mt-auto flex items-end justify-between gap-3 pt-2">
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-3 pt-2">
           <p className="text-ink-900">
-            {dish.variants.length > 1 && <span className="text-xs text-ink-500">from </span>}
+            {new Set(dish.variants.map((v) => v.price)).size > 1 && <span className="text-xs text-ink-500">from </span>}
             <span className="font-display text-xl font-semibold whitespace-nowrap">{npr(fromPrice)}</span>
             {!dish.variants.length && <span className="text-xs text-ink-500"> / {dish.unit}</span>}
           </p>

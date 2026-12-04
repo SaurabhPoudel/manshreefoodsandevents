@@ -127,7 +127,7 @@ export default async function HomePage() {
           <h2 className="mt-3 text-center font-display text-4xl font-semibold text-cream-50 sm:text-5xl">{brand.tagline}</h2>
           <ol className="mt-14 grid gap-8 md:grid-cols-3">
             {[
-              { icon: UtensilsCrossed, title: "You choose", text: "Pick from our daily menu, festival specials or party packs. Order for now or schedule ahead." },
+              { icon: UtensilsCrossed, title: "You choose", text: "Pick from our daily menu, Newari specials or event menus. Order for now or schedule ahead." },
               { icon: ChefHat, title: "We cook", text: "Everything is made fresh to your order in small batches, with traditional Newari recipes." },
               { icon: Bike, title: "We deliver", text: "Warm and on time to your door anywhere in Pokhara, or pick up from our kitchen." },
             ].map((s, i) => (
@@ -152,16 +152,19 @@ export default async function HomePage() {
           <div className="overflow-hidden rounded-[2rem] bg-gradient-to-br from-brass-100 via-cream-50 to-maroon-50 p-8 ring-1 ring-brass-300/40 sm:p-12">
             <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
               <div>
-                <p className="eyebrow">Festival specials</p>
+                <p className="eyebrow">Newari specials</p>
                 <h2 id="festival" className="h-display mt-3 text-3xl sm:text-4xl">
-                  Celebrate with homemade festival rotis
+                  Newari feasts, made to order
                 </h2>
                 <p className="mt-4 leading-relaxed text-ink-500">
-                  Sel Roti, Nimkin, Fini, Arsa, Anarsa, Khurma and festival thalis for Dashain, Tihar, puja, guests and gifting. Pre-order early,
-                  festival slots fill up fast.
+                  {festival
+                    .slice(0, 4)
+                    .map((d) => d.name)
+                    .join(", ")}{" "}
+                  and more for puja, family functions, guests and festivals. We take pre-orders, so book early for big days.
                 </p>
-                <Link href="/menu#festival-rotis" className="btn-primary mt-6">
-                  <CalendarCheck className="h-5 w-5" /> Pre-order festival food
+                <Link href="/menu#newari-specials" className="btn-primary mt-6">
+                  <CalendarCheck className="h-5 w-5" /> Pre-order now
                 </Link>
               </div>
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -228,7 +231,7 @@ export default async function HomePage() {
                 Get a catering quote <ArrowRight className="h-4 w-4" />
               </Link>
               <Link href="/menu#party-bulk" className="btn-ghost">
-                Order party packs
+                See event menus
               </Link>
             </div>
           </div>
