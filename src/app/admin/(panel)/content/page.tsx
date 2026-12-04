@@ -6,6 +6,10 @@ import { requireAdmin, MANAGERS } from "@/lib/auth";
 import { Loading, PageTitle, Panel } from "@/components/admin/ui";
 import { DeleteButton } from "@/components/admin/delete-button";
 import { deleteFaq, deleteTestimonial, saveFaq, saveTestimonial } from "@/app/admin/actions";
+import Link from "next/link";
+import { formatDateTime } from "@/lib/format";
+import { ratingSummary, ratingWindowStart, recentRatings } from "@/lib/ratings";
+import { PublishRating } from "@/components/admin/publish-rating";
 
 type T = typeof s.testimonials.$inferSelect;
 type F = typeof s.faqs.$inferSelect;
@@ -79,13 +83,46 @@ function FaqForm({ f }: { f?: F }) {
 async function Content() {
   await connection();
   const user = await requireAdmin(MANAGERS);
-  const [reviews, faqs] = await Promise.all([
+  const [ratings, summary, reviews, faqs] = await Promise.all([
+    recentRatings(user.tenantId, 30),
+    ratingSummary(user.tenantId, ratingWindowStart()),
     db().select().from(s.testimonials).where(eq(s.testimonials.tenantId, user.tenantId)).orderBy(asc(s.testimonials.sort)),
     db().select().from(s.faqs).where(eq(s.faqs.tenantId, user.tenantId)).orderBy(asc(s.faqs.sort)),
   ]);
   return (
     <>
       <PageTitle title="Reviews & FAQ">Customer reviews show on the home page. Questions show on the FAQ page and help Google and AI assistants answer about you.</PageTitle>
+      <Panel title="Customer ratings" className="mb-8">
+        <p className="text-ink-700">
+          {summary.count > 0 ? (
+            <>
+              <span className="font-display text-3xl font-semibold text-maroon-800">{summary.avg}★</span> average from {summary.count} ratings in the last 30 days
+            </>
+          ) : (
+            "No ratings in the last 30 days. Customers can rate an order from their order page once it is delivered."
+          )}
+        </p>
+        {ratings.length > 0 && (
+          <ul className="mt-4 divide-y divide-cream-200">
+            {ratings.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-start gap-3 py-3 text-sm">
+                <span className="w-20 shrink-0 text-brass-500">{"★".repeat(r.rating)}<span className="text-cream-300">{"★".repeat(5 - r.rating)}</span></span>
+                <div className="min-w-0 flex-1">
+                  <p>
+                    <Link href={`/admin/orders/${r.orderId}`} className="font-semibold text-maroon-700 hover:underline">
+                      {r.number}
+                    </Link>{" "}
+                    · {r.customerName} · {formatDateTime(r.createdAt)}
+                  </p>
+                  {r.tags && r.tags.length > 0 && <p className="text-ink-500">{r.tags.join(" · ")}</p>}
+                  {r.comment && <p className="mt-1 text-ink-700">“{r.comment}”</p>}
+                </div>
+                {r.comment && r.rating >= 4 && (r.testimonialId ? <span className="text-xs text-leaf-600">On the website</span> : <PublishRating id={r.id} />)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
       <div className="grid gap-8 2xl:grid-cols-2">
         <div className="space-y-4">
           <h2 className="font-display text-2xl font-semibold text-maroon-800">Reviews</h2>

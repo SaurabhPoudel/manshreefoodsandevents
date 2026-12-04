@@ -140,6 +140,12 @@ async function ReceiptView({ params, searchParams }: PageProps<"/receipt/[token]
           </>
         )}
       </dl>
+      {order.refundedAmount > 0 && (
+        <p className="mt-1 font-bold">
+          Refunded: {money(order.refundedAmount)}
+          {order.refundedAmount >= order.total ? " (full refund)" : ""}
+        </p>
+      )}
       {vat && <p className="mt-1 text-[11px]">Prices include VAT.</p>}
       {cancelled && order.cancelReason && <p className="mt-2 font-bold">Cancelled: {order.cancelReason}</p>}
 

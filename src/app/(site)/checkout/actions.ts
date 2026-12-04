@@ -14,6 +14,10 @@ import { couponLabel } from "@/lib/coupon-math";
 import { getMenu, getTenantId, getZones } from "@/lib/data";
 import { npr } from "@/lib/format";
 import { REGION } from "@/lib/region";
+import { RATING_TAGS } from "@/lib/ratings";
+import { sendTelegram, telegramConfigured } from "@/lib/notify";
+import { siteUrl } from "@/lib/format";
+import { refresh } from "next/cache";
 
 const BUSY = "Too many attempts from your connection. Please wait a few minutes, or call us to order.";
 
@@ -90,4 +94,33 @@ export async function previewCoupon(input: {
   });
   if (!res.ok) return res;
   return { ok: true, code: res.code, discount: res.discount, label: couponLabel(res.coupon, npr) };
+}
+
+/** The customer rates a delivered order from their order page. One rating per order. */
+export async function rateOrder(token: string, input: { rating: number; tags?: string[]; comment?: string }): Promise<{ ok: boolean; error?: string }> {
+  if (!hit(`rate:${await clientIp()}`, 10, 10 * 60_000).ok) return { ok: false, error: BUSY };
+  const rating = Math.round(Number(input?.rating));
+  if (!(rating >= 1 && rating <= 5)) return { ok: false, error: "Tap the stars to rate." };
+  const found = await getOrderByToken(token);
+  if (!found) return { ok: false, error: "Order not found." };
+  const { order } = found;
+  if (order.status !== "delivered") return { ok: false, error: "You can rate your order once it has arrived." };
+  const allowed = new Set([...RATING_TAGS.good, ...RATING_TAGS.bad]);
+  const tags = (Array.isArray(input.tags) ? input.tags : []).filter((t) => allowed.has(t)).slice(0, 10);
+  const comment = typeof input.comment === "string" ? input.comment.trim().slice(0, 1000) : "";
+  try {
+    await db().insert(s.orderRatings).values({ tenantId: order.tenantId, orderId: order.id, rating, tags: tags.length ? tags : null, comment: comment || null });
+  } catch {
+    return { ok: false, error: "You've already rated this order. Thank you!" };
+  }
+  // Unhappy customers get a quick follow-up from the owner.
+  if (rating <= 3 && telegramConfigured()) {
+    after(() =>
+      sendTelegram(
+        `⚠️ ${rating}★ rating on ${order.number} from ${order.customerName} (${order.phone})${tags.length ? `\n${tags.join(", ")}` : ""}${comment ? `\n"${comment}"` : ""}\n${siteUrl(`/admin/orders/${order.id}`)}`,
+      ).catch(() => {}),
+    );
+  }
+  refresh();
+  return { ok: true };
 }

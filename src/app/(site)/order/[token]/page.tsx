@@ -10,7 +10,8 @@ import { paymentAvailability } from "@/lib/checkout";
 import { formatDateTime, npr, telHref, waLink } from "@/lib/format";
 import { fulfilmentLabel, paymentLabel } from "@/lib/order-labels";
 import { pointsEarned } from "@/lib/loyalty-math";
-import { AutoRefresh, PaymentRetry, ReorderButton, type ReorderLine } from "./order-client";
+import { AutoRefresh, PaymentRetry, RateOrder, ReorderButton, type ReorderLine } from "./order-client";
+import { RATING_TAGS, ratingForOrder } from "@/lib/ratings";
 
 export const metadata: Metadata = { title: "Your order", robots: { index: false } };
 
@@ -46,6 +47,7 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
   const currentIdx = steps.findIndex((f) => f.key === order.status);
   const unpaidOnline = (order.paymentMethod === "khalti" || order.paymentMethod === "esewa") && order.paymentStatus !== "paid";
   const done = order.status === "delivered" || order.status === "cancelled";
+  const rated = order.status === "delivered" ? await ratingForOrder(order.id) : null;
 
   return (
     <div className="mx-auto max-w-3xl" data-hide-wa>
@@ -128,6 +130,12 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
             <dt>Total</dt>
             <dd className="text-maroon-800">{npr(order.total)}</dd>
           </div>
+          {order.refundedAmount > 0 && (
+            <div className="flex justify-between text-leaf-600">
+              <dt>Refunded to you</dt>
+              <dd>{npr(order.refundedAmount)}</dd>
+            </div>
+          )}
           <div className="flex justify-between pt-1">
             <dt className="text-ink-500">Payment</dt>
             <dd className={order.paymentStatus === "paid" ? "font-semibold text-leaf-600" : "text-ink-700"}>
@@ -160,6 +168,15 @@ async function OrderView({ params, searchParams }: PageProps<"/order/[token]">) 
           </p>
         )}
       </div>
+      {order.status === "delivered" &&
+        (rated ? (
+          <p className="card mt-6 p-5 text-center text-ink-700">
+            You rated this order {"★".repeat(rated.rating)}
+            {"☆".repeat(5 - rated.rating)}. Thank you!
+          </p>
+        ) : (
+          <RateOrder token={order.trackingToken} tags={RATING_TAGS} />
+        ))}
       {done && <ReorderButton lines={reorder} skipped={items.length - reorder.length} />}
 
       <div className="mt-6 flex flex-wrap justify-center gap-3">

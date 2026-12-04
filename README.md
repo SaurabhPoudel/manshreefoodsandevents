@@ -201,6 +201,18 @@ Switch on in **Site settings → Loyalty points** and set:
   - Staff record each advance, payment or refund. Once the advance is covered, the event is confirmed.
 - **Finance:** catering payments count as income in Profit and loss.
 
+## Ratings and refunds
+
+- **Ratings:**
+  - Once an order is delivered, the customer's order page asks "How was your food?" with stars, quick tags and a comment. Each order can be rated once.
+  - Ratings of 3 stars or less send a Telegram alert, so the owner can follow up.
+  - **Admin → Reviews & FAQ** shows the 30-day average and recent ratings. Good ratings with a comment can be shown on the website as reviews, using first name and initial only.
+- **Refunds:**
+  - On a paid order, managers can record a full or partial refund with the method and reason. Money paid by Khalti or eSewa is returned from the merchant dashboard first, then recorded here.
+  - Refunds show on the order page, the receipt and the customer's order page.
+  - Profit and loss takes refunds off in the month they were given.
+  - A full refund also removes the order from the customer's totals and loyalty points.
+
 ## Reusing for another client
 
 Each business is a row in `tenants`, and every table is scoped by `tenant_id`. Deploy the same code with a different `TENANT_SLUG` (and its own database or the same one), set the region variables in `.env.example` (time zone, currency, phone format), then brand it entirely from `/admin`.
