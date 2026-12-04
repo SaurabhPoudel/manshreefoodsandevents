@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Clock, Truck } from "lucide-react";
@@ -29,7 +30,16 @@ export async function generateMetadata({ params }: PageProps<"/menu/[slug]">): P
   };
 }
 
-export default async function DishPage({ params }: PageProps<"/menu/[slug]">) {
+export default function DishPage(props: PageProps<"/menu/[slug]">) {
+  // The slug is URL data, so the page streams inside Suspense; known dishes are still prerendered.
+  return (
+    <Suspense fallback={<div className="container-x min-h-[60vh] py-10" aria-busy="true" />}>
+      <DishView {...props} />
+    </Suspense>
+  );
+}
+
+async function DishView({ params }: PageProps<"/menu/[slug]">) {
   const { slug } = await params;
   const [found, menu, settings] = await Promise.all([getDish(slug), getMenu(), getSettings()]);
   if (!found) notFound();
