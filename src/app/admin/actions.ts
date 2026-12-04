@@ -13,6 +13,9 @@ import { parseSettings, settingsSchema } from "@/lib/settings-schema";
 import { slugify } from "@/lib/format";
 import type { OrderStatus } from "@/lib/orders";
 import { sendTelegram, telegramConfigured } from "@/lib/notify";
+import { clientIp, hit, reset } from "@/lib/security/rate-limit";
+import { sniffImage } from "@/lib/security/image";
+import { safeUrl } from "@/lib/security/url";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | undefined;
 
@@ -26,8 +29,14 @@ const bool = (f: FormData, k: string) => f.get(k) === "on" || f.get(k) === "true
 // ---------- Session ----------
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {
-  const email = str(form, "email").toLowerCase();
-  const password = str(form, "password");
+  const email = str(form, "email").toLowerCase().slice(0, 200);
+  const password = str(form, "password").slice(0, 200);
+  // Brute-force protection: 5 tries per account per IP, 30 per IP across accounts, 20 per account from anywhere, per 15 minutes.
+  const ip = await clientIp();
+  const window = 15 * 60_000;
+  const limits = [hit(`login:${ip}:${email}`, 5, window), hit(`login-ip:${ip}`, 30, window), hit(`login-acct:${email}`, 20, window)];
+  const blocked = limits.find((l) => !l.ok);
+  if (blocked) return { error: `Too many sign-in attempts. Please wait ${Math.ceil(blocked.retryAfterSec / 60)} minutes and try again.` };
   const tenantId = await getTenantId();
   if (!tenantId) return { error: "The database is not connected yet." };
   const [user] = await db()
@@ -36,7 +45,11 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
     .where(and(eq(s.adminUsers.tenantId, tenantId), eq(s.adminUsers.email, email)));
   // Compare even when the user is missing so timing does not reveal which emails exist.
   const ok = await bcrypt.compare(password, user?.passwordHash ?? "$2b$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv");
-  if (!user || !ok) return { error: "Wrong email or password." };
+  if (!user || !ok) {
+    console.warn(`[auth] failed admin sign-in for ${email || "(blank)"} from ${ip}`);
+    return { error: "Wrong email or password." };
+  }
+  reset(`login:${ip}:${email}`);
   await createSession(user);
   redirect(user.role === "kitchen" ? "/admin/kitchen" : "/admin");
 }
@@ -75,11 +88,13 @@ const MAX_IMAGE = 4 * 1024 * 1024;
 
 async function saveUpload(tenantId: string, file: File | null): Promise<string | null> {
   if (!file || file.size === 0) return null;
-  if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(file.type)) throw new Error("Please upload a JPG, PNG, WebP or AVIF image.");
   if (file.size > MAX_IMAGE) throw new Error("Images must be under 4 MB.");
   const bytes = Buffer.from(await file.arrayBuffer());
+  // Trust the file's contents, not the name or type the browser claims.
+  const mime = sniffImage(bytes);
+  if (!mime) throw new Error("Please upload a JPG, PNG, WebP or AVIF image.");
   const id = randomUUID();
-  await db().insert(s.media).values({ id, tenantId, mime: file.type, bytes, size: file.size });
+  await db().insert(s.media).values({ id, tenantId, mime, bytes, size: bytes.length });
   return `/media/${id}`;
 }
 
@@ -100,7 +115,7 @@ export async function saveDish(_: FormState, form: FormData): Promise<FormState>
     .map((n, i) => ({ name: n.trim(), price: Math.round(prices[i] ?? 0) }))
     .filter((v) => v.name && Number.isFinite(v.price) && v.price > 0);
 
-  let imageUrl: string | null = str(form, "imageUrl") || null;
+  let imageUrl: string | null = safeUrl(str(form, "imageUrl")) || null;
   try {
     const uploaded = await saveUpload(user.tenantId, form.get("image") as File | null);
     if (uploaded) imageUrl = uploaded;
@@ -151,7 +166,9 @@ export async function saveDish(_: FormState, form: FormData): Promise<FormState>
 }
 
 export async function toggleDish(id: string, field: "isAvailable" | "isBestseller") {
-  const user = await requireAdmin();
+  if (field !== "isAvailable" && field !== "isBestseller") return;
+  // Kitchen staff may mark dishes sold out; only managers change what is promoted.
+  const user = await requireAdmin(field === "isBestseller" ? MANAGERS : undefined);
   const [row] = await db()
     .select()
     .from(s.menuItems)
@@ -160,7 +177,7 @@ export async function toggleDish(id: string, field: "isAvailable" | "isBestselle
   await db()
     .update(s.menuItems)
     .set({ [field]: !row[field], updatedAt: new Date() })
-    .where(eq(s.menuItems.id, id));
+    .where(and(eq(s.menuItems.id, id), eq(s.menuItems.tenantId, user.tenantId)));
   updateTag(TAGS.menu);
 }
 
@@ -295,8 +312,8 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const [row] = await db().select().from(s.settings).where(eq(s.settings.tenantId, user.tenantId));
   const current = parseSettings(row?.data);
 
-  let logoUrl = str(form, "brand.logoUrl");
-  let heroImage = str(form, "home.heroImage");
+  let logoUrl = safeUrl(str(form, "brand.logoUrl"));
+  let heroImage = safeUrl(str(form, "home.heroImage"));
   try {
     logoUrl = (await saveUpload(user.tenantId, form.get("logoFile") as File | null)) ?? logoUrl;
     heroImage = (await saveUpload(user.tenantId, form.get("heroFile") as File | null)) ?? heroImage;
@@ -339,12 +356,12 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
       email: str(form, "contact.email"),
       address: str(form, "contact.address"),
       city: str(form, "contact.city"),
-      mapUrl: str(form, "contact.mapUrl"),
+      mapUrl: safeUrl(str(form, "contact.mapUrl")),
       latitude: Number(str(form, "contact.latitude")) || current.contact.latitude,
       longitude: Number(str(form, "contact.longitude")) || current.contact.longitude,
     },
     hours: hours.length ? hours : current.hours,
-    social: { tiktok: str(form, "social.tiktok"), instagram: str(form, "social.instagram"), facebook: str(form, "social.facebook") },
+    social: { tiktok: safeUrl(str(form, "social.tiktok")), instagram: safeUrl(str(form, "social.instagram")), facebook: safeUrl(str(form, "social.facebook")) },
     ordering: {
       ...current.ordering,
       acceptingOrders: bool(form, "ordering.acceptingOrders"),
@@ -394,7 +411,7 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
 const memberSchema = z.object({
   name: z.string().trim().min(2),
   email: z.email().transform((e) => e.toLowerCase()),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  password: z.string().min(10, "Password must be at least 10 characters").max(200),
   role: z.enum(["owner", "manager", "kitchen"]),
 });
 
@@ -424,16 +441,20 @@ export async function removeMember(id: string) {
 
 export async function changePassword(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireAdmin();
-  const current = str(form, "current");
-  const next = str(form, "next");
-  if (next.length < 8) return { error: "New password must be at least 8 characters." };
-  const [row] = await db().select().from(s.adminUsers).where(eq(s.adminUsers.id, user.id));
+  if (!hit(`pw:${user.id}`, 5, 15 * 60_000).ok) return { error: "Too many attempts. Please wait 15 minutes." };
+  const current = str(form, "current").slice(0, 200);
+  const next = str(form, "next").slice(0, 200);
+  if (next.length < 10) return { error: "New password must be at least 10 characters." };
+  const [row] = await db()
+    .select()
+    .from(s.adminUsers)
+    .where(and(eq(s.adminUsers.id, user.id), eq(s.adminUsers.tenantId, user.tenantId)));
   if (!row || !(await bcrypt.compare(current, row.passwordHash))) return { error: "Current password is wrong." };
-  await db()
-    .update(s.adminUsers)
-    .set({ passwordHash: await bcrypt.hash(next, 12) })
-    .where(eq(s.adminUsers.id, user.id));
-  return { ok: true, message: "Password changed." };
+  const passwordHash = await bcrypt.hash(next, 12);
+  await db().update(s.adminUsers).set({ passwordHash }).where(eq(s.adminUsers.id, user.id));
+  // Every other device signed in as this user is now signed out; keep this one signed in.
+  await createSession({ ...row, passwordHash });
+  return { ok: true, message: "Password changed. Other devices have been signed out." };
 }
 
 // ---------- Alerts ----------

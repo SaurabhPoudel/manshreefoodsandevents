@@ -1,4 +1,5 @@
 import "server-only";
+import { testPaymentsBlocked } from "./mode";
 
 /** Khalti ePayment (KPG-2). Docs: https://docs.khalti.com/khalti-epayment */
 function base() {
@@ -12,7 +13,8 @@ function headers() {
 }
 
 export function khaltiConfigured() {
-  return Boolean(process.env.KHALTI_SECRET_KEY);
+  if (!process.env.KHALTI_SECRET_KEY) return false;
+  return !(process.env.KHALTI_ENV !== "live" && testPaymentsBlocked("Khalti"));
 }
 
 export async function khaltiInitiate(input: {
