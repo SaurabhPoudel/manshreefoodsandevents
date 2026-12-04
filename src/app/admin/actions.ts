@@ -14,6 +14,7 @@ import { slugify } from "@/lib/format";
 import type { OrderStatus } from "@/lib/orders";
 import { notifyStaff, sendTelegram, telegramConfigured } from "@/lib/notify";
 import { countOrderForCustomer } from "@/lib/customers";
+import { releaseCoupon } from "@/lib/coupons";
 import { assignBillNumber, toSummary } from "@/lib/orders";
 import { after } from "next/server";
 import { clientIp, hit, reset } from "@/lib/security/rate-limit";
@@ -96,6 +97,7 @@ export async function cancelOrder(orderId: string, reason: string): Promise<Form
   if (result.affectedRows > 0 && (order.paymentMethod === "cod" || order.paymentStatus === "paid")) {
     await countOrderForCustomer(db(), order, -1);
   }
+  if (result.affectedRows > 0) await releaseCoupon(user.tenantId, order.couponCode);
   const items = await db().select().from(s.orderItems).where(eq(s.orderItems.orderId, orderId));
   after(() => notifyStaff("cancelled", { ...toSummary(order, items), cancelReason: why, cancelledBy: user.name }));
   refresh();

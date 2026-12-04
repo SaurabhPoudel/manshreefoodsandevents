@@ -29,6 +29,13 @@
       "when": 1796404931025,
       "tag": "0003_owner_finance",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796406410897,
+      "tag": "0004_coupons",
+      "breakpoints": true
     }
   ]
 }

@@ -136,6 +136,8 @@ export const orders = mysqlTable(
     subtotal: int("subtotal").notNull(),
     deliveryFee: int("delivery_fee").notNull().default(0),
     discount: int("discount").notNull().default(0),
+    /** Promo code used on this order (its discount is part of `discount`). */
+    couponCode: str("coupon_code", 32),
     total: int("total").notNull(),
     /** cod = cash on delivery (online); cash and qr are taken at the counter. */
     paymentMethod: str("payment_method", 16).$type<"cod" | "khalti" | "esewa" | "cash" | "qr">().notNull(),
@@ -305,4 +307,37 @@ export const expenseFiles = mysqlTable(
     createdAt: createdAt(),
   },
   (t) => [index("expense_files_expense").on(t.expenseId)],
+);
+
+/** Promo codes: a percentage or flat amount off, or free delivery, with limits and dates. */
+export const coupons = mysqlTable(
+  "coupons",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    /** Stored in capitals; customers can type it in any case. */
+    code: str("code", 32).notNull(),
+    description: str("description", 255),
+    kind: str("kind", 16).$type<"percent" | "flat" | "free_delivery">().notNull(),
+    /** Percent (1-100) or amount in whole currency units. Unused for free delivery. */
+    value: int("value").notNull().default(0),
+    minOrder: int("min_order").notNull().default(0),
+    /** Cap on a percentage discount. */
+    maxDiscount: int("max_discount"),
+    startsAt: ts("starts_at"),
+    endsAt: ts("ends_at"),
+    /** Total uses allowed across all customers; null means no limit. */
+    usageLimit: int("usage_limit"),
+    /** Uses allowed per phone number; null means no limit. */
+    perCustomerLimit: int("per_customer_limit"),
+    firstOrderOnly: boolean("first_order_only").notNull().default(false),
+    channel: str("channel", 16).$type<"all" | "online" | "counter">().notNull().default("all"),
+    /** Shown to customers on the checkout page as an offer they can tap. */
+    isPublic: boolean("is_public").notNull().default(false),
+    active: boolean("active").notNull().default(true),
+    usedCount: int("used_count").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("coupons_tenant_code").on(t.tenantId, t.code)],
 );

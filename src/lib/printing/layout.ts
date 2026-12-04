@@ -141,6 +141,7 @@ export type ReceiptData = {
     subtotal: number;
     deliveryFee: number;
     discount: number;
+    couponCode?: string | null;
     total: number;
     amountTendered: number | null;
     cancelReason: string | null;
@@ -177,7 +178,7 @@ export function receipt({ shop, order, items }: ReceiptData, cols: number): Line
   }
   lines.push({ kind: "rule" }, { kind: "pair", left: "Subtotal", right: amount(order.subtotal) });
   if (order.deliveryFee > 0) lines.push({ kind: "pair", left: "Delivery", right: amount(order.deliveryFee) });
-  if (order.discount > 0) lines.push({ kind: "pair", left: "Discount", right: `-${amount(order.discount)}` });
+  if (order.discount > 0) lines.push({ kind: "pair", left: order.couponCode ? `Discount (${order.couponCode})` : "Discount", right: `-${amount(order.discount)}` });
   if (vat) {
     lines.push({ kind: "pair", left: "Taxable amount", right: amount(vat.taxable) }, { kind: "pair", left: `VAT ${shop.vatRate}%`, right: amount(vat.vat) });
   }

@@ -9,6 +9,11 @@ import { notifyStaff } from "@/lib/notify";
 import { countOrderForCustomer } from "@/lib/customers";
 import { paymentAvailability } from "@/lib/checkout";
 import { clientIp, hit } from "@/lib/security/rate-limit";
+import { checkCoupon } from "@/lib/coupons";
+import { couponLabel } from "@/lib/coupon-math";
+import { getMenu, getTenantId, getZones } from "@/lib/data";
+import { npr } from "@/lib/format";
+import { REGION } from "@/lib/region";
 
 const BUSY = "Too many attempts from your connection. Please wait a few minutes, or call us to order.";
 
@@ -49,4 +54,40 @@ export async function retryPayment(token: string, method: "cod" | "khalti" | "es
   if (order.paymentMethod === "cod" && method !== "cod") await countOrderForCustomer(db(), updated, -1);
   if (method === "cod") after(() => notifyStaff("new", toSummary(updated, items)));
   return startPayment(updated);
+}
+
+export type CouponPreview = { ok: true; code: string; discount: number; label: string } | { ok: false; error: string };
+
+/** Checks a promo code against the cart before the order is placed, so the customer sees the new total. */
+export async function previewCoupon(input: {
+  code: string;
+  lines: { id: string; variant: string | null; qty: number }[];
+  fulfilment: "delivery" | "pickup";
+  zoneId?: string;
+  phone?: string;
+}): Promise<CouponPreview> {
+  if (!hit(`coupon:${await clientIp()}`, 20, 10 * 60_000).ok) return { ok: false, error: BUSY };
+  const tenantId = await getTenantId();
+  if (!tenantId || typeof input?.code !== "string" || !Array.isArray(input.lines)) return { ok: false, error: "That code isn't valid." };
+  const [menu, zones] = await Promise.all([getMenu(), getZones()]);
+  let subtotal = 0;
+  for (const l of input.lines.slice(0, 40)) {
+    const dish = menu.items.find((d) => d.id === l.id);
+    if (!dish) continue;
+    const price = l.variant ? (dish.variants.find((v) => v.name === l.variant)?.price ?? dish.price) : dish.price;
+    subtotal += price * Math.min(99, Math.max(1, Math.floor(Number(l.qty) || 1)));
+  }
+  const zone = input.fulfilment === "delivery" ? zones.find((z) => z.id === input.zoneId) : undefined;
+  const deliveryFee = zone?.fee ?? 0;
+  const phone = typeof input.phone === "string" ? input.phone.replace(/\D/g, "").replace(new RegExp(`^${REGION.phoneCountryCode}`), "") : "";
+  const res = await checkCoupon(tenantId, input.code.slice(0, 32), {
+    subtotal,
+    deliveryFee,
+    channel: "online",
+    fulfilment: input.fulfilment,
+    phone: new RegExp(REGION.phonePattern).test(phone) ? phone : null,
+    nowMs: Date.now(),
+  });
+  if (!res.ok) return res;
+  return { ok: true, code: res.code, discount: res.discount, label: couponLabel(res.coupon, npr) };
 }

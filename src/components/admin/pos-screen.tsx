@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Banknote,
@@ -20,7 +20,7 @@ import {
   Utensils,
   X,
 } from "lucide-react";
-import { placeCounterOrder, payCounterBill, type CounterResult } from "@/app/admin/pos/actions";
+import { placeCounterOrder, payCounterBill, previewCounterCoupon, type CounterResult } from "@/app/admin/pos/actions";
 import { afterCounterSale, printKitchenTicket, printReceipt } from "@/lib/printing/jobs";
 import { npr, waLink } from "@/lib/format";
 import { cashSuggestions } from "@/lib/order-labels";
@@ -89,8 +89,37 @@ export function PosScreen({
   }, [items, cat, query]);
 
   const subtotal = lines.reduce((a, l) => a + l.price * l.qty, 0);
-  const safeDiscount = Math.min(Math.max(0, discount), subtotal);
-  const total = subtotal - safeDiscount;
+  const [codeInput, setCodeInput] = useState("");
+  const [coupon, setCoupon] = useState<{ code: string; discount: number } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [checkingCode, startCheckingCode] = useTransition();
+  const couponOff = coupon ? Math.min(coupon.discount, subtotal) : 0;
+  const safeDiscount = Math.min(Math.max(0, discount), subtotal - couponOff);
+  const total = subtotal - couponOff - safeDiscount;
+
+  function applyCode(code: string) {
+    setCouponError(null);
+    startCheckingCode(async () => {
+      const res = await previewCounterCoupon(code, lines.map((l) => ({ id: l.id, variant: l.variant, qty: l.qty })), phone);
+      if (res.ok) {
+        setCoupon({ code: res.code, discount: res.discount });
+        setCodeInput("");
+      } else {
+        setCoupon(null);
+        setCouponError(res.error);
+      }
+    });
+  }
+  // Re-check the code when the cart changes, since a percentage or minimum order depends on it.
+  const recheckCode = useEffectEvent(() => {
+    if (coupon) applyCode(coupon.code);
+  });
+  const lastSubtotal = useRef(subtotal);
+  useEffect(() => {
+    if (lastSubtotal.current === subtotal) return;
+    lastSubtotal.current = subtotal;
+    if (subtotal > 0) queueMicrotask(recheckCode);
+  }, [subtotal]);
   const count = lines.reduce((a, l) => a + l.qty, 0);
 
   function add(d: Dish, variant: { name: string; price: number } | null) {
@@ -120,6 +149,9 @@ export function PosScreen({
     setPhone("");
     setNotes("");
     setDiscount(0);
+    setCoupon(null);
+    setCodeInput("");
+    setCouponError(null);
     setShowCustomer(false);
     setCartOpen(false);
   }
@@ -134,6 +166,7 @@ export function PosScreen({
         phone,
         notes,
         discount: safeDiscount,
+        couponCode: coupon?.code,
         lines: lines.map((l) => ({ id: l.id, variant: l.variant, qty: l.qty })),
         payment,
       });
@@ -393,6 +426,40 @@ export function PosScreen({
                   className="w-24 rounded-lg border border-cream-300 bg-white px-2 py-1 text-right tabular-nums"
                 />
               </label>
+              {coupon ? (
+                <div className="flex items-center justify-between gap-3 text-leaf-600">
+                  <span className="flex items-center gap-1">
+                    Code {coupon.code}
+                    <button type="button" aria-label="Remove code" onClick={() => setCoupon(null)} className="rounded p-0.5 hover:bg-green-100">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                  <span className="tabular-nums">-{npr(couponOff)}</span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3 text-ink-500">
+                  <span>Promo code</span>
+                  <span className="flex gap-1">
+                    <input
+                      value={codeInput}
+                      onChange={(e) => setCodeInput(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && codeInput.trim() && applyCode(codeInput)}
+                      maxLength={32}
+                      aria-label="Promo code"
+                      className="w-24 rounded-lg border border-cream-300 bg-white px-2 py-1 uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={!codeInput.trim() || checkingCode || !lines.length}
+                      onClick={() => applyCode(codeInput)}
+                      className="rounded-lg border border-cream-300 bg-white px-2 py-1 text-xs font-semibold text-maroon-700 disabled:opacity-50"
+                    >
+                      {checkingCode ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Apply"}
+                    </button>
+                  </span>
+                </div>
+              )}
+              {couponError && <p className="text-right text-xs text-red-700">{couponError}</p>}
               <div className="flex justify-between pt-1 font-display text-2xl font-semibold text-maroon-800">
                 <span>Total</span>
                 <span className="tabular-nums">{npr(total)}</span>

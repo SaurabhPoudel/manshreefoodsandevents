@@ -2,20 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
-import { Bike, Loader2, Lock, Store } from "lucide-react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react";
+import { Bike, Loader2, Lock, Store, Tag, X } from "lucide-react";
 import { useCart } from "@/components/cart/cart-context";
 import { buildSlots, type Slot } from "@/lib/slots";
 import { npr, telHref } from "@/lib/format";
 import type { SiteSettings } from "@/lib/settings-schema";
 import type { Zone } from "@/lib/types";
-import { submitOrder } from "./actions";
+import { previewCoupon, submitOrder } from "./actions";
 
 type Props = {
   ordering: SiteSettings["ordering"];
   zones: Zone[];
   payments: { cod: boolean; khalti: boolean; esewa: boolean };
   phone: string;
+  offers?: { code: string; label: string; description: string | null }[];
 };
 
 const methodInfo = {
@@ -24,7 +25,7 @@ const methodInfo = {
   cod: { label: "Cash on delivery", hint: "Pay in cash when your food arrives", color: "bg-maroon-600" },
 } as const;
 
-export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
+export function CheckoutForm({ ordering, zones, payments, phone, offers = [] }: Props) {
   const router = useRouter();
   const { lines, subtotal, ready, clear } = useCart();
   const [pending, startTransition] = useTransition();
@@ -55,7 +56,44 @@ export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
 
   const zone = zones.find((z) => z.id === form.zoneId);
   const deliveryFee = form.fulfilment === "delivery" ? (zone?.fee ?? 0) : 0;
-  const total = subtotal + deliveryFee;
+  const [codeInput, setCodeInput] = useState("");
+  const [coupon, setCoupon] = useState<{ code: string; discount: number; label: string } | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [checking, startChecking] = useTransition();
+  const discount = coupon ? Math.min(coupon.discount, subtotal + deliveryFee) : 0;
+  const total = subtotal + deliveryFee - discount;
+
+  function applyCoupon(code: string) {
+    setCouponError(null);
+    startChecking(async () => {
+      const res = await previewCoupon({
+        code,
+        lines: lines.map((l) => ({ id: l.id, variant: l.variant, qty: l.qty })),
+        fulfilment: form.fulfilment,
+        zoneId: form.zoneId || undefined,
+        phone: form.phone,
+      });
+      if (res.ok) {
+        setCoupon({ code: res.code, discount: res.discount, label: res.label });
+        setCodeInput(res.code);
+      } else {
+        setCoupon(null);
+        setCouponError(res.error);
+      }
+    });
+  }
+
+  // The discount depends on the cart, delivery area and type, so check the code again when they change.
+  const couponKey = `${subtotal}|${form.fulfilment}|${form.zoneId}`;
+  const recheck = useEffectEvent(() => {
+    if (coupon) applyCoupon(coupon.code);
+  });
+  const firstKey = useRef(couponKey);
+  useEffect(() => {
+    if (firstKey.current === couponKey) return;
+    firstKey.current = couponKey;
+    recheck();
+  }, [couponKey]);
   const days = useMemo(() => [...new Set(slots.map((s) => s.day))], [slots]);
   const [day, setDay] = useState<string | null>(null);
   const activeDay = day ?? days[0];
@@ -69,11 +107,16 @@ export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
     startTransition(async () => {
       const res = await submitOrder({
         ...form,
+        couponCode: coupon?.code,
         lines: lines.map((l) => ({ id: l.id, variant: l.variant, qty: l.qty })),
       });
       if (!res.ok) {
         setError(res.error);
         setFieldErrors(res.fieldErrors ?? {});
+        if (res.fieldErrors?.couponCode) {
+          setCoupon(null);
+          setCouponError(res.error);
+        }
         return;
       }
       clear();
@@ -311,11 +354,83 @@ export function CheckoutForm({ ordering, zones, payments, phone }: Props) {
               <dt className="text-ink-500">Delivery</dt>
               <dd>{form.fulfilment === "pickup" ? "Free" : zone ? npr(deliveryFee) : "Choose area"}</dd>
             </div>
+            {coupon && (
+              <div className="flex justify-between text-leaf-600">
+                <dt>Discount ({coupon.code})</dt>
+                <dd>-{npr(discount)}</dd>
+              </div>
+            )}
             <div className="flex justify-between border-t border-cream-200 pt-3 text-lg">
               <dt className="font-semibold">Total</dt>
               <dd className="font-display text-2xl font-semibold text-maroon-800">{npr(total)}</dd>
             </div>
           </dl>
+          <div className="mt-5 border-t border-cream-200 pt-4">
+            {coupon ? (
+              <div className="flex items-center gap-3 rounded-xl bg-green-50 px-3 py-2 text-sm text-leaf-600">
+                <Tag className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <strong>{coupon.code}</strong> applied · {coupon.label}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remove code"
+                  onClick={() => {
+                    setCoupon(null);
+                    setCodeInput("");
+                  }}
+                  className="rounded-lg p-1 hover:bg-green-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <label htmlFor="coupon" className="label">
+                  Promo code
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="coupon"
+                    className="input min-w-0 flex-1 uppercase"
+                    autoComplete="off"
+                    maxLength={32}
+                    value={codeInput}
+                    onChange={(e) => setCodeInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        if (codeInput.trim()) applyCoupon(codeInput);
+                      }
+                    }}
+                  />
+                  <button type="button" disabled={checking || !codeInput.trim()} onClick={() => applyCoupon(codeInput)} className="btn-ghost shrink-0 px-4">
+                    {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+                  </button>
+                </div>
+                {couponError && <p className="mt-1.5 text-sm text-maroon-700">{couponError}</p>}
+                {offers.length > 0 && (
+                  <ul className="mt-3 space-y-2">
+                    {offers.map((o) => (
+                      <li key={o.code}>
+                        <button
+                          type="button"
+                          onClick={() => applyCoupon(o.code)}
+                          className="flex w-full items-center gap-2 rounded-xl border border-dashed border-brass-300 px-3 py-2 text-left text-sm hover:bg-cream-100"
+                        >
+                          <Tag className="h-4 w-4 shrink-0 text-brass-500" />
+                          <span className="min-w-0 flex-1">
+                            <strong>{o.code}</strong> · {o.description || o.label}
+                          </span>
+                          <span className="font-semibold text-maroon-700">Use</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
           {error && (
             <p role="alert" className="mt-4 rounded-xl bg-maroon-50 p-3 text-sm text-maroon-700">
               {error}

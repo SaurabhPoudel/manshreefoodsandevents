@@ -83,7 +83,7 @@ async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
             )}
             {order.discount > 0 && (
               <div className="flex justify-between">
-                <dt>Discount</dt>
+                <dt>Discount{order.couponCode ? ` (${order.couponCode})` : ""}</dt>
                 <dd>-{npr(order.discount)}</dd>
               </div>
             )}

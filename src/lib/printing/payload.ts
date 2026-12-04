@@ -51,6 +51,7 @@ export function printPayload(order: OrderRow, items: OrderItemRow[], settings: P
         subtotal: order.subtotal,
         deliveryFee: order.deliveryFee,
         discount: order.discount,
+        couponCode: order.couponCode,
         total: order.total,
         amountTendered: order.amountTendered,
         cancelReason: order.cancelReason,
